@@ -8,7 +8,7 @@ import { Category } from '@features/inventory/dtos/categories/category-dto';
 import { UpdateCategoryDto } from '@features/inventory/dtos/categories/update-category-dto';
 import { ToastService } from '@core/services/toast-service';
 import { closeModal, getModalId, openModal } from '@shared/utils/modal-query';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import CatalogList from './catalog-list';
 
 @Component({

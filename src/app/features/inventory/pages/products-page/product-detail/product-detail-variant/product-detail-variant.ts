@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { MoneyPipe } from '@shared/pipes/money-pipe';
 import { ProductVariantDto } from '../../../../dtos/products/product-detail-dto';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { highlightParts } from '../variant-filter';
 import { ViewportService } from '@core/services/viewport-service';
 

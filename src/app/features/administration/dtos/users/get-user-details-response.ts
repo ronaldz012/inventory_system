@@ -1,5 +1,5 @@
 import { UserStatus, UserStatusLabel } from './get-user-response';
-import { UserType } from '@features/auth/models/LoginResponse';
+import { UserType } from '@features/auth/models/session-state';
 
 export interface GetUserDetailsResponse {
   id: GUID;

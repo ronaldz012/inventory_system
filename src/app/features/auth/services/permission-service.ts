@@ -12,18 +12,24 @@ import { BranchContextService } from '@core/services/branch-context-service';
  *
  *   // O con helpers cortos:
  *   @if (perm.canCreate('inventory', 'products')) { ... }
+ *
+ * El primer argumento (module) es LEGACY e informativo: el match es por `key`
+ * de la feature (ver .auth-migration.md §4) — se mantiene la firma para no
+ * tocar los call sites existentes.
  */
 @Injectable({ providedIn: 'root' })
 export class PermissionService {
   private readonly branchContext = inject(BranchContextService);
 
-  can(moduleRoute: string, featureRoute: string, permission: FeaturePermission): boolean {
+  can(moduleRoute: string, featureKey: string, permission: FeaturePermission): boolean {
+    void moduleRoute; // informativo — el gating es por key
     const active = this.branchContext.active();
     if (!active) return false;
 
-    const feature = active.features.find((f) => f.route === `${moduleRoute}/${featureRoute}`);
+    const feature = active.features.find((f) => f.key === featureKey);
     if (!feature) return false;
-    return feature.permissions.includes('*') || feature.permissions.includes(permission);
+    const perms = feature.permissions ?? [];
+    return perms.includes('*') || perms.includes(permission);
   }
 
   canRead(moduleRoute: string, featureRoute: string): boolean {
@@ -52,7 +58,8 @@ export class PermissionService {
   }
 
   /** Filtra features de menú que el usuario puede leer (para sidebar/dashboard). */
-  hasReadPermission(feature: { permissions: string[] }): boolean {
-    return feature.permissions.includes('*') || feature.permissions.includes('read');
+  hasReadPermission(feature: { permissions?: string[] }): boolean {
+    const perms = feature.permissions ?? [];
+    return perms.includes('*') || perms.includes('read');
   }
 }

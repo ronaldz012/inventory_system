@@ -1,41 +1,132 @@
 <div class="min-h-screen flex items-center justify-center bg-bg-main p-4">
-  <div class="w-full max-w-md bg-bg-surface border border-border rounded-xl shadow-sm p-8 space-y-6">
+  <div
+    class="w-full max-w-md bg-bg-surface border border-border rounded-xl shadow-sm p-8 space-y-6"
+  >
     <div class="flex items-center gap-3">
       <span class="material-icons text-2xl text-accent-ui">inventory_2</span>
       <h1 class="text-lg font-bold text-text-main">Inventory ERP</h1>
     </div>
 
+    @if (notice()) {
+      <div
+        class="flex items-center gap-2 p-3 rounded-lg bg-accent-ui/10 border border-accent-ui/30 text-text-main text-sm"
+      >
+        <span class="material-icons text-[18px] shrink-0 text-accent-ui">schedule</span>
+        <p>{{ notice() }}</p>
+      </div>
+    }
+
     @if (checking()) {
       <div class="flex items-center gap-2 p-3 rounded-lg bg-bg-muted text-text-soft text-sm">
-        <span class="inline-block h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin"></span>
+        <span
+          class="inline-block h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin"
+        ></span>
         Verificando conexión...
       </div>
     }
 
     @if (errorMessage()) {
-      <div class="flex items-start gap-2 p-3 rounded-lg bg-feedback-warning/15 border border-feedback-warning/30 text-feedback-warning-text text-sm">
+      <div
+        class="flex items-start gap-2 p-3 rounded-lg bg-feedback-warning/15 border border-feedback-warning/30 text-feedback-warning-text text-sm"
+      >
         <span class="material-icons text-[18px] shrink-0 mt-0.5">wifi_off</span>
         <div class="flex-1 min-w-0">
           <p>{{ errorMessage() }}</p>
           @if (!checking() && !canLogin()) {
-            <button type="button" (click)="retry()" class="mt-2 text-xs font-bold text-accent-ui hover:underline">Reintentar</button>
+            <button
+              type="button"
+              (click)="retry()"
+              class="mt-2 text-xs font-bold text-accent-ui hover:underline"
+            >
+              Reintentar
+            </button>
           }
         </div>
       </div>
     }
 
-    <button
-      type="button"
-      (click)="onLogin()"
-      [disabled]="loading() || checking() || !canLogin()"
-      class="w-full py-2.5 rounded-lg text-sm font-medium bg-btn-primary-bg text-btn-primary-text hover:bg-btn-primary-hover transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-    >
-      @if (loading()) {
-        <span class="inline-block h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin"></span>
-        Iniciando sesión...
-      } @else {
-        Iniciar sesión con Auth0
+    <form (submit)="onSubmit($event)" class="space-y-5">
+      <div>
+        <label class="block text-sm font-medium text-text-muted mb-1.5" for="email">Email</label>
+        <input
+          id="email"
+          type="email"
+          [formField]="loginForm.email"
+          placeholder="tu@email.com"
+          autocomplete="username"
+          class="w-full px-3 py-2.5 text-sm rounded-lg border bg-bg-muted text-text-main placeholder:text-text-soft transition-colors outline-none"
+          [class.border-feedback-error-text]="
+            loginForm.email().touched() && loginForm.email().invalid()
+          "
+          [class.border-border]="!(loginForm.email().touched() && loginForm.email().invalid())"
+        />
+        @if (loginForm.email().touched() && loginForm.email().invalid()) {
+          <p class="text-xs text-feedback-error-text mt-1">
+            {{ loginForm.email().errors()[0].message }}
+          </p>
+        }
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-text-muted mb-1.5" for="password"
+          >Contraseña</label
+        >
+        <div class="relative">
+          <input
+            id="password"
+            [formField]="loginForm.password"
+            [type]="showPassword() ? 'text' : 'password'"
+            placeholder="••••••••"
+            autocomplete="current-password"
+            class="w-full px-3 py-2.5 pr-10 text-sm rounded-lg border bg-bg-muted text-text-main placeholder:text-text-soft transition-colors outline-none"
+            [class.border-feedback-error-text]="
+              loginForm.password().touched() && loginForm.password().invalid()
+            "
+            [class.border-border]="
+              !(loginForm.password().touched() && loginForm.password().invalid())
+            "
+          />
+          <button
+            type="button"
+            (click)="toggleShowPassword()"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-soft hover:text-text-main flex items-center justify-center p-0.5"
+            aria-label="Mostrar u ocultar contraseña"
+          >
+            <span class="material-icons text-[18px]">
+              {{ showPassword() ? 'visibility_off' : 'visibility' }}
+            </span>
+          </button>
+        </div>
+        @if (loginForm.password().touched() && loginForm.password().invalid()) {
+          <p class="text-xs text-feedback-error-text mt-1">
+            {{ loginForm.password().errors()[0].message }}
+          </p>
+        }
+      </div>
+
+      @if (loginError()) {
+        <div
+          class="flex items-center gap-2 p-3 rounded-lg bg-feedback-error text-feedback-error-text text-sm"
+        >
+          <span class="material-icons text-[18px]">error</span>
+          {{ loginError() }}
+        </div>
       }
-    </button>
+
+      <button
+        type="submit"
+        [disabled]="loginForm().invalid() || loading() || checking() || !canLogin()"
+        class="w-full py-2.5 rounded-lg text-sm font-medium bg-btn-primary-bg text-btn-primary-text hover:bg-btn-primary-hover transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+      >
+        @if (loading()) {
+          <span
+            class="inline-block h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin"
+          ></span>
+          Ingresando...
+        } @else {
+          Ingresar
+        }
+      </button>
+    </form>
   </div>
 </div>

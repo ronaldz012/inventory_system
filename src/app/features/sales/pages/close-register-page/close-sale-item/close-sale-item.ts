@@ -7,7 +7,7 @@ import {
   isReturnType,
   returnStatusValue,
 } from '@features/sales/dtos/sale-detail-dto';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { MoneyPipe } from '@shared/pipes/money-pipe';
 import { SmartDatePipe } from '@shared/pipes/smart-date.pipe';
 

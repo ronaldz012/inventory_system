@@ -1,21 +1,16 @@
 import { Routes } from '@angular/router';
 import { authGuard } from '@core/auth/auth-guard';
 import { featureGuard } from '@core/auth/feature-guard';
-import { adminGuard } from '@core/auth/admin-guard';
 import { modalGuard } from '@core/modal-guard';
 
 export const routes: Routes = [
-  {
-    path: 'callback',
-    loadComponent: () => import('@features/auth/callback/callback'),
-  },
   {
     path: 'login',
     loadComponent: () => import('@features/auth/login/login'),
   },
   {
     path: 'setup-password',
-    loadComponent: () => import('@features/auth/setup-password.component/setup-password.component'),
+    loadComponent: () => import('@features/auth/setup-password/setup-password'),
   },
   {
     path: '',
@@ -238,47 +233,10 @@ export const routes: Routes = [
         ],
       },
       // ── Administration ──────────────────────────────────────────────────────
-      {
-        path: 'admin',
-        canActivate: [adminGuard],
-        children: [
-          {
-            path: '',
-            title: 'Administración',
-            loadComponent: () => import('@features/administration/pages/admin-page'),
-          },
-          {
-            path: 'users',
-            children: [
-              {
-                path: '',
-                title: 'Usuarios',
-                loadComponent: () => import('@features/administration/pages/users-page'),
-              },
-              {
-                path: ':id',
-                title: 'Detalle de Usuario',
-                loadComponent: () => import('@features/administration/pages/user-detail-page'),
-              },
-            ],
-          },
-          {
-            path: 'branches',
-            children: [
-              {
-                path: '',
-                title: 'Sucursales',
-                loadComponent: () => import('@features/administration/pages/branches-page'),
-              },
-              {
-                path: ':id',
-                title: 'Detalle de Sucursal',
-                loadComponent: () => import('@features/administration/pages/branch-detail-page'),
-              },
-            ],
-          },
-        ],
-      },
+      // FASE 1 del auth migration: la sección admin está OCULTA — sus contratos
+      // cambiaron y el panel nuevo llega en Fase 2 (ver .auth-migration.md §5).
+      // Las pantallas viejas quedan en cuarentena bajo features/administration.
+
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: '**', redirectTo: 'not-found' },
     ],

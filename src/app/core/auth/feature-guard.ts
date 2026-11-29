@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { Router, CanActivateFn } from '@angular/router';
 import { BranchContextService } from '@core/services/branch-context-service';
-import { SessionFeatureDto } from '@features/auth/models/LoginResponse';
+import { SessionFeatureDto } from '@features/auth/models/session-state';
 
 export type FeaturePermission = 'read' | 'create' | 'update' | 'delete' | 'margin' | 'readAll';
 
@@ -15,14 +15,11 @@ export const featureGuard: CanActivateFn = (route) => {
   const router = inject(Router);
   const branchContext = inject(BranchContextService);
 
-  const {
-    module: moduleRoute,
-    feature: featureRoute,
-    permission = 'read',
-  } = route.data as FeatureRouteData;
+  // `module` queda informativo (el gating es por `key` — ver .auth-migration.md §4).
+  const { feature: featureRoute, permission = 'read' } = route.data as FeatureRouteData;
 
   // Sin datos de ruta configurados → dejar pasar (rutas sin restricción de feature)
-  if (!moduleRoute || !featureRoute) return true;
+  if (!featureRoute) return true;
 
   const active = branchContext.active();
 
@@ -30,14 +27,13 @@ export const featureGuard: CanActivateFn = (route) => {
     return router.createUrlTree(['/login']);
   }
 
+  // El gating es por `key` (el module queda informativo — ver .auth-migration.md §4).
   const feature: SessionFeatureDto | undefined = active.features.find(
-    (f) => f.route === `${moduleRoute}/${featureRoute}`,
+    (f) => f.key === featureRoute,
   );
 
-  if (
-    !feature ||
-    !(feature.permissions.includes('*') || feature.permissions.includes(permission))
-  ) {
+  const perms = feature?.permissions ?? [];
+  if (!feature || !(perms.includes('*') || perms.includes(permission))) {
     return router.createUrlTree(['/unauthorized']);
   }
 

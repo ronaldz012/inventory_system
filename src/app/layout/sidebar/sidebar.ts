@@ -2,7 +2,7 @@ import { Component, computed, inject, HostListener, signal, afterNextRender } fr
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import SideMenuOption from './side-menu-option/side-menu-option';
 import { SideBarService } from '@layout/services/side-bar-service';
-import { CurrentUserService } from '@features/auth/services/current-user-service';
+import { visibleMenu } from '@core/menu/menu-config';
 import { BranchContextService } from '@core/services/branch-context-service';
 import { ThemeService } from '@core/services/theme.service';
 
@@ -67,7 +67,8 @@ import { ThemeService } from '@core/services/theme.service';
           </a>
         </nav>
 
-        <app-side-menu-option [features]="features()" (onNavigate)="sidebarSvc.close()" />
+        <!-- Menú propio del frontend (rutas/iconos acá, gating por permisos del Me). -->
+        <app-side-menu-option [menu]="menu()" (onNavigate)="sidebarSvc.close()" />
 
         <!-- Theme toggle -->
         <div class="mt-auto px-2 pb-2">
@@ -76,48 +77,24 @@ import { ThemeService } from '@core/services/theme.service';
             (click)="themeSvc.toggle()"
             class="flex w-full items-center gap-2 mx-2 px-3 py-2 font-inter text-sm font-medium text-layout-sidebar-text rounded-lg hover:bg-white/5 transition-colors"
           >
-            <span class="material-icons text-lg">{{ themeSvc.isDark() ? 'light_mode' : 'dark_mode' }}</span>
+            <span class="material-icons text-lg">{{
+              themeSvc.isDark() ? 'light_mode' : 'dark_mode'
+            }}</span>
             {{ themeSvc.isDark() ? 'Modo claro' : 'Modo oscuro' }}
           </button>
         </div>
-
-        @if (currentUser.user()?.isAdmin) {
-          <div class="px-2 py-2 border-t border-white/10">
-            <a
-              #rla="routerLinkActive"
-              class="relative flex items-center gap-2 mx-2 px-3 py-2
-                     font-inter text-sm font-medium
-                     text-layout-sidebar-text rounded-lg
-                     transition-colors duration-200
-                     hover:bg-white/5
-                     focus-visible:outline-none focus-visible:ring-2
-                     focus-visible:ring-focus-ring focus-visible:ring-offset-2
-                     focus-visible:ring-offset-focus-ring-offset
-                     before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2
-                     before:w-[3px] before:h-0 before:rounded-full before:bg-layout-nav-active-border
-                     before:transition-all before:duration-200"
-              routerLink="/admin"
-              [routerLinkActiveOptions]="{ exact: false }"
-              routerLinkActive="bg-layout-nav-active text-layout-nav-active-text font-bold before:!h-5"
-              (click)="sidebarSvc.close()"
-            >
-              <span class="material-icons text-lg">admin_panel_settings</span>
-              Administración
-            </a>
-          </div>
-        }
       </div>
     </aside>
   `,
 })
 export default class Sidebar {
   readonly sidebarSvc = inject(SideBarService);
-  readonly currentUser = inject(CurrentUserService);
   readonly branchContext = inject(BranchContextService);
   readonly themeSvc = inject(ThemeService);
   readonly ready = signal(false);
 
-  readonly features = computed(() => this.branchContext.active()?.features ?? []);
+  /** Entradas visibles: features de la branch activa con permiso `read`. */
+  readonly menu = computed(() => visibleMenu(this.branchContext.active()?.features));
 
   constructor() {
     afterNextRender(() => this.ready.set(true));

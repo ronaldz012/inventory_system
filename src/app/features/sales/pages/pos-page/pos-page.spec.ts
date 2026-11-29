@@ -5,7 +5,7 @@ import PosPage from './pos-page';
 import { CashRegisterService } from '@features/sales/services/cash-register-service';
 import { SaleService } from '@features/sales/services/sale-service';
 import { ToastService } from '@core/services/toast-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { ProductService } from '@features/inventory/services/product-service';
 import { CreateSaleDto } from '@features/sales/dtos/create-sale-dto';
 

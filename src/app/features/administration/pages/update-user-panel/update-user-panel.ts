@@ -4,7 +4,7 @@ import { UserAdminService } from '../../services/user-admin-service';
 import { UpdateUserRequest } from '../../dtos/users/create-user-request';
 import { RoleListItemDto } from '../../dtos/roles/role-list-item-dto';
 import { BranchListItemDto } from '../../dtos/branches/branch-list-item-dto';
-import { UserType } from '@features/auth/models/LoginResponse';
+import { UserType } from '@features/auth/models/session-state';
 import { ToastService } from '@core/services/toast-service';
 
 interface BranchRoleEntry {

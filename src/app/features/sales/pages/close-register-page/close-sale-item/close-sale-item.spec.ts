@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { ClosureSaleItemDto } from '@features/sales/dtos/closure-detail-dto';
 import { PaymentMethod } from '@features/sales/models/payment-method';
 import { DocumentType, SaleReturnStatus, SaleType } from '@features/sales/dtos/sale-detail-dto';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { CloseSaleItem } from './close-sale-item';
 
 const saleItems = [
