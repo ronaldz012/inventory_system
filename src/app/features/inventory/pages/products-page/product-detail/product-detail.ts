@@ -35,7 +35,7 @@ import { ReceptionService } from '../../../services/reception-service';
 import { ProductEditPanel } from './product-edit-panel/product-edit-panel';
 import { CreateProductVariantDto } from '../../../dtos/products/create-product-variant-dto';
 import { ToastService } from '@core/services/toast-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { ModalStackService, useStackedModal } from '@core/modal-stack-service';
 import { ViewportService } from '@core/services/viewport-service';
 import {

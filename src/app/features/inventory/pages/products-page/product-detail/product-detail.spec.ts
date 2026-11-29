@@ -6,7 +6,7 @@ import ProductDetail from './product-detail';
 import { ProductService } from '../../../services/product-service';
 import { BranchContextService } from '@core/services/branch-context-service';
 import { ToastService } from '@core/services/toast-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { ProductDetailDto } from '../../../dtos/products/product-detail-dto';
 import { Gender } from '../../../interfaces/gender';
 import { ModalStackService } from '@core/modal-stack-service';

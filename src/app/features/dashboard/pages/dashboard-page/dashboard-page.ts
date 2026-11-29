@@ -5,10 +5,10 @@ import { RouterLink } from '@angular/router';
 import { DashboardService } from '../../services/dashboard-service';
 import { TodaySalesDto } from '../../dtos/today-sales-dto';
 import { LastClosureSummaryDto } from '../../dtos/last-closure-summary-dto';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { CurrentUserService } from '@features/auth/services/current-user-service';
-import { AuthService } from '@features/auth/services/auth-service';
 import { BranchContextService } from '@core/services/branch-context-service';
+import { visibleMenu } from '@core/menu/menu-config';
 
 @Component({
   selector: 'app-dashboard-page',
@@ -19,7 +19,6 @@ export default class DashboardPage {
   private dashboardService = inject(DashboardService);
   private permissionService = inject(PermissionService);
   private currentUserService = inject(CurrentUserService);
-  private authService = inject(AuthService);
   private branchContext = inject(BranchContextService);
 
   today = signal<TodaySalesDto | null>(null);
@@ -33,15 +32,8 @@ export default class DashboardPage {
   canSeeClosure = computed(() => this.permissionService.canRead('sales', 'closures'));
   hasWidgets = computed(() => this.canSeeToday() || this.canSeeClosure());
 
-  menuFeatures = computed(() =>
-    this.authService
-      .getFeatures()
-      .filter((f) => f.isMenu && this.permissionService.hasReadPermission(f)),
-  );
-
-  routeSegments(route: string): string[] {
-    return ['/', ...route.split('/').filter(Boolean)];
-  }
+  /** Menú propio: features de la branch activa con permiso `read`. */
+  menu = computed(() => visibleMenu(this.branchContext.active()?.features));
 
   constructor() {
     // Reacciona al branch activo: cuando cambia, reinicia los widgets y recarga

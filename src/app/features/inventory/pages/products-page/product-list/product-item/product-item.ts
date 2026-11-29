@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, LOCALE_ID, output } from '@angular/core';
 import { ListProductDto } from '../../../../dtos/products/list-product-dto';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { formatMoney } from '@shared/pipes/money-pipe';
 
 const MAX_VISIBLE_COLORS = 4;

@@ -3,8 +3,7 @@ import { Observable } from 'rxjs';
 import { BranchDto } from '../interfaces/branch.model';
 import { HttpClient } from '@angular/common/http';
 import { environment } from 'environments/environment';
-import { Branch, SessionFeatureDto } from '@features/auth/models/LoginResponse';
-
+import { Branch, SessionFeatureDto } from '@features/auth/models/session-state';
 @Injectable({
   providedIn: 'root',
 })
@@ -35,22 +34,7 @@ export class BranchContextService {
     return branches.map((b) => b.branchId).join(',');
   }
 
-  private normalizeRoutes(branches: Branch[]): Branch[] {
-    return branches.map((b) => ({
-      ...b,
-      features: b.features.map((f) => {
-        const module = f.module.replace(/^\//, '').toLowerCase();
-        let route = f.route.replace(/^\//, '');
-        if (!route.startsWith(module + '/')) {
-          route = `${module}/${route}`;
-        }
-        return { ...f, module, route };
-      }),
-    }));
-  }
-
   initialize(branches: Branch[]): void {
-    branches = this.normalizeRoutes(branches);
     this._available.set(branches);
 
     const savedId = localStorage.getItem(this.ACTIVE_BRANCH_ID_KEY);

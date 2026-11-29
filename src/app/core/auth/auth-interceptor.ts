@@ -6,10 +6,12 @@ import {
 } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { AuthService as Auth0Service } from '@auth0/auth0-angular';
+import { AntiforgeryService } from '@core/services/antiforgery-service';
 import { BranchContextService } from '@core/services/branch-context-service';
 import { ConnectivityService } from '@core/services/connectivity-service';
-import { ToastService } from '@core/services/toast-service';
+import { CurrentUserService } from '@features/auth/services/current-user-service';
+import { SessionService } from '@features/auth/services/session-service';
+import { SKIP_SESSION_EXPIRED_REDIRECT } from './http-tokens';
 import { environment } from 'environments/environment';
 import {
   MonoTypeOperatorFunction,
@@ -33,6 +35,23 @@ const MAX_GET_RETRIES = 2;
 const RETRY_BASE_DELAYS_MS = [600, 1500];
 const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
 const RETRYABLE_METHODS = new Set(['GET', 'HEAD']);
+/** Métodos que no necesitan el header anti-CSRF. */
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/** Fragmento del detail con el que el backend rechaza el token anti-CSRF. */
+const CSRF_ERROR_HINT = 'anti-CSRF';
+
+/**
+ * 400 del backend por token anti-CSRF faltante/inválido. El request nunca
+ * llegó a ejecutarse — reintentarlo es seguro.
+ */
+function isCsrfFailure(res: unknown): boolean {
+  const r = res as HttpErrorResponse;
+  if (r?.status !== 400) return false;
+  const body = r.error;
+  const detail =
+    typeof body === 'string' ? body : ((body as { detail?: string } | null)?.detail ?? '');
+  return String(detail).includes(CSRF_ERROR_HINT);
+}
 
 /**
  * Fallo de red o request muerta por timeout: lo único que apaga la conexión.
@@ -98,11 +117,22 @@ function withNetworkTracking<T extends HttpEvent<unknown>>(
     );
 }
 
+/**
+ * Auth self-hosted por cookies (ver `.auth-migration.md`):
+ * - `withCredentials: true` en todo request al backend (la cookie de sesión
+ *   viaja sola; dev y prod son cross-origin).
+ * - `X-Branch-Id` igual que siempre (solo si el request no lo trae).
+ * - No-GET: header `X-XSRF-TOKEN` (token anti-CSRF, pedido lazy una vez).
+ * - 401 (cookie expirada) → limpia sesión y va a /login — excepto el login
+ *   mismo (401 = credenciales malas) y requests marcados con
+ *   `SKIP_SESSION_EXPIRED_REDIRECT` (el caller ya lo maneja).
+ */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  const auth0 = inject(Auth0Service);
+  const antiforgery = inject(AntiforgeryService);
   const branchContext = inject(BranchContextService);
   const connectivity = inject(ConnectivityService);
-  const toast = inject(ToastService);
+  const currentUser = inject(CurrentUserService);
+  const session = inject(SessionService);
   const router = inject(Router);
 
   if (req.url.includes('/api/Auth/health') || req.url.includes('gstatic.com/generate_204')) {
@@ -113,45 +143,69 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req).pipe(timeout(REQUEST_TIMEOUT_MS), withNetworkTracking(connectivity));
   }
 
-  const audience = environment.auth0.authorizationParams.audience;
+  /** Cookie de sesión + branch en todo request al backend. */
+  const withSession = (r: typeof req) => {
+    const headers: Record<string, string> = {};
+    const existingBranchId = r.headers.get('X-Branch-Id');
+    if (!existingBranchId) {
+      const branchId = branchContext.getActiveBranchId();
+      if (branchId) headers['X-Branch-Id'] = branchId;
+    }
+    return r.clone({ withCredentials: true, setHeaders: headers });
+  };
 
-  return auth0.getAccessTokenSilently({ authorizationParams: { audience } } as never).pipe(
-    switchMap((token) => {
-      if (!token) {
-        return next(req).pipe(timeout(REQUEST_TIMEOUT_MS), withNetworkTracking(connectivity));
-      }
-      const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-      const existingBranchId = req.headers.get('X-Branch-Id');
-      if (!existingBranchId) {
-        const branchId = branchContext.getActiveBranchId();
-        if (branchId) headers['X-Branch-Id'] = branchId;
-      }
-      const authReq = req.clone({ setHeaders: headers });
-      // Solo lecturas idempotentes se reintentan solas; una venta duplicada no
-      // se arregla con un retry (eso es trabajo del usuario o, a futuro, de
-      // idempotency keys).
-      const attempt = RETRYABLE_METHODS.has(req.method)
-        ? next(authReq).pipe(withGetRetry())
-        : next(authReq).pipe(timeout(REQUEST_TIMEOUT_MS));
+  const dispatch = (r: typeof req) => {
+    // Solo lecturas idempotentes se reintentan solas; una venta duplicada no
+    // se arregla con un retry (eso es trabajo del usuario o, a futuro, de
+    // idempotency keys).
+    const attempt = RETRYABLE_METHODS.has(r.method)
+      ? next(r).pipe(withGetRetry())
+      : next(r).pipe(timeout(REQUEST_TIMEOUT_MS));
 
-      return attempt.pipe(withNetworkTracking(connectivity));
-    }),
+    return attempt.pipe(
+      withNetworkTracking(connectivity),
+      catchError((error: unknown) => {
+        const res = error as HttpErrorResponse;
+        const sessionExpired =
+          res?.status === 401 &&
+          !req.context.get(SKIP_SESSION_EXPIRED_REDIRECT) &&
+          !req.url.includes('/api/Auth/login');
+
+        if (sessionExpired) {
+          // Cookie muerta (sliding 8h): fuera de la app, sin toast duplicado.
+          currentUser.clear();
+          branchContext.clear();
+          session.clear();
+          router.navigate(['/login'], { queryParams: { reason: 'session-expired' } });
+        }
+        return throwError(() => res);
+      }),
+    );
+  };
+
+  if (SAFE_METHODS.has(req.method)) {
+    return dispatch(withSession(req));
+  }
+
+  // No-GET: token anti-CSRF antes de despachar (comparte el primer fetch).
+  // Si el backend lo rechaza (venció o quedó minteado contra otra sesión —
+  // p.ej. un login/logout en otra tab), se renueva y se reintenta UNA vez:
+  // el 400 CSRF no ejecutó nada server-side y `catchError` es one-shot.
+  return antiforgery.ensure().pipe(
+    switchMap((token) =>
+      dispatch(withSession(req.clone({ setHeaders: { 'X-XSRF-TOKEN': token } }))),
+    ),
     catchError((error: unknown) => {
-      if ((error as { __connectivityHandled?: boolean })?.__connectivityHandled) {
-        return throwError(() => error as HttpErrorResponse);
+      if (!isCsrfFailure(error)) {
+        return throwError(() => error);
       }
-      const code = (error as { error?: string })?.error;
-      if (
-        code === 'login_required' ||
-        code === 'missing_refresh_token' ||
-        code === 'invalid_grant'
-      ) {
-        router.navigate(['/login'], { queryParams: { reason: 'session-expired' } });
-      } else {
-        console.warn('[auth] token silencioso falló sin sesión muerta:', code ?? error);
-        toast.error('No pudimos validar tu sesión. Intentá de nuevo.');
-      }
-      return throwError(() => error as HttpErrorResponse);
+      return antiforgery
+        .refresh()
+        .pipe(
+          switchMap((token) =>
+            dispatch(withSession(req.clone({ setHeaders: { 'X-XSRF-TOKEN': token } }))),
+          ),
+        );
     }),
   );
 };

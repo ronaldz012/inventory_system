@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, OnInit, signal, untracked } from '
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { SaleService } from '@features/sales/services/sale-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { SellerDto } from '@features/sales/dtos/seller-dto';
 import { SalesStatsDto } from '@features/sales/dtos/sales-stats-dto';
 import {

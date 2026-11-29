@@ -8,7 +8,7 @@ import { Size } from '@features/inventory/dtos/sizes/size';
 import { UpdateSizeDto } from '@features/inventory/dtos/sizes/update-size-dto';
 import { ToastService } from '@core/services/toast-service';
 import { closeModal, getModalId, openModal } from '@shared/utils/modal-query';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import CatalogList from './catalog-list';
 
 @Component({

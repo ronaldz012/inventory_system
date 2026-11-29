@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SaleService } from '@features/sales/services/sale-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { DocumentType, SaleDetailDto, SaleType } from '@features/sales/dtos/sale-detail-dto';
 import { paymentMethodChipClass, paymentMethodLabel } from '@features/sales/models/payment-method';
 import { SmartDatePipe } from '@shared/pipes/smart-date.pipe';

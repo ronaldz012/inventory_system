@@ -7,7 +7,7 @@ import {
 import { MovementType, movementTypeToSpanish } from '@features/inventory/interfaces/movement-type';
 import { ProductVariantDetailsDto } from '@features/inventory/dtos/products/product-variant-details';
 import { ProductService } from '@features/inventory/services/product-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import SkeletonList from '../../../../../shared/ui/skeleton-list/skeleton-list';
 import { Paginator } from '@shared/components/app-paginator/app-paginator';
 import { NgClass } from '@angular/common';

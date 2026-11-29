@@ -22,7 +22,7 @@ import { ModalStackService, useStackedModal } from '@core/modal-stack-service';
 import { ConfirmActionModal } from '../../transfer-page/confirm-action-modal/confirm-action-modal';
 import { ReceptionConfirmModal } from '../reception-form/reception-confirm-modal';
 import { ToastService } from '@core/services/toast-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { BranchContextService } from '@core/services/branch-context-service';
 
 @Component({

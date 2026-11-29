@@ -17,7 +17,7 @@ import SkeletonList from '@shared/ui/skeleton-list/skeleton-list';
 import { ProductFilterBar } from '../product-filter-bar/product-filter-bar';
 import CreateProductModal from '../create-product-modal/create-product-modal';
 import { ProductEditPanel } from '../product-detail/product-edit-panel/product-edit-panel';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { ToastService } from '@core/services/toast-service';
 import { ModalStackService, useStackedModal } from '@core/modal-stack-service';
 import { readQuery, writeQuery } from '@shared/utils/list-query';

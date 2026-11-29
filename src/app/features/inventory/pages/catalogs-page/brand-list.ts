@@ -7,7 +7,7 @@ import { ConfirmActionModal } from '@features/inventory/pages/transfer-page/conf
 import { Brand } from '@features/inventory/dtos/brands/brand-dto';
 import { UpdateBrandDto } from '@features/inventory/dtos/brands/update-brand-dto';
 import { ToastService } from '@core/services/toast-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import CatalogList from './catalog-list';
 import { closeModal, getModalId, openModal } from '@shared/utils/modal-query';
 

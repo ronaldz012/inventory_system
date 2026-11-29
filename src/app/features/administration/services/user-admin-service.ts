@@ -14,7 +14,7 @@ import { GetUserDetailsResponse } from '../dtos/users/get-user-details-response'
 import { BranchQueryParams } from '../dtos/branches/branch-query-params';
 import { CreateBranchRequest } from '../dtos/branches/create-branch-request';
 import { GetBranchDetailsResponse } from '../dtos/branches/get-branch-details-response';
-import { UserType } from '@features/auth/models/LoginResponse';
+import { UserType } from '@features/auth/models/session-state';
 
 @Injectable({ providedIn: 'root' })
 export class UserAdminService {

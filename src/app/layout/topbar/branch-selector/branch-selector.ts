@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 
 import { CommonModule } from '@angular/common';
 import { BranchContextService } from '@core/services/branch-context-service';
-import { Branch } from '@features/auth/models/LoginResponse';
+import { Branch } from '@features/auth/models/session-state';
 import { SideBarService } from '@layout/services/side-bar-service';
 
 @Component({

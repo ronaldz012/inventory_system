@@ -86,7 +86,9 @@ export class ProductService {
     const branchIds = this.branchContext
       .available()
       .filter((b) => {
-        const f = b.features.find((feat) => feat.route === 'inventory/products');
+        // Gating por `key` (ver .auth-migration.md §4): branches visibles con
+        // lectura de productos — así el detalle suma el stock de todas ellas.
+        const f = b.features.find((feat) => feat.key === 'products');
         return !!f && (f.permissions.includes('*') || f.permissions.includes('read'));
       })
       .map((b) => b.branchId)

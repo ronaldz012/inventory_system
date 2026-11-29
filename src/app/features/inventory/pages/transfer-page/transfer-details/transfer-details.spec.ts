@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
 import TransferDetails from './transfer-details';
 import { TransferService } from '../../../services/transfer-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { ToastService } from '@core/services/toast-service';
 import { ModalStackService } from '@core/modal-stack-service';
 

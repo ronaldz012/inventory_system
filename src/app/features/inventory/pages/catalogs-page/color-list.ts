@@ -8,7 +8,7 @@ import { Color } from '@features/inventory/dtos/colors/color';
 import { UpdateColorDto } from '@features/inventory/dtos/colors/update-color-dto';
 import { ToastService } from '@core/services/toast-service';
 import { closeModal, getModalId, openModal } from '@shared/utils/modal-query';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import CatalogList from './catalog-list';
 
 @Component({

@@ -1,38 +1,26 @@
 import { inject } from '@angular/core';
 import { Router, CanActivateFn } from '@angular/router';
-import { AuthService } from '@auth0/auth0-angular';
 import { SessionService } from '@features/auth/services/session-service';
-import { map, catchError, of, switchMap, filter, take } from 'rxjs';
+import { catchError, map, of } from 'rxjs';
 
-export const authGuard: CanActivateFn = (route, state) => {
+/**
+ * Root guard — auth por cookies: hidrata la sesión con `GET /api/Auth/Me`.
+ * - Sin cookie / expirada (401) → login conservando el returnUrl.
+ * - Cuenta desactivada (403 / 401 con reason 'deactivated') → login con aviso.
+ */
+export const authGuard: CanActivateFn = (_route, state) => {
   const router = inject(Router);
   const sessionService = inject(SessionService);
-  const auth = inject(AuthService);
 
-  if (state.url.includes('code=') && state.url.includes('state=')) {
-    const search = window.location.search;
-    history.replaceState({}, '', '/callback' + search);
-    return of(router.createUrlTree(['/callback']));
-  }
-
-  return auth.isLoading$.pipe(
-    filter((loading) => !loading),
-    take(1),
-    switchMap(() =>
-      auth.isAuthenticated$.pipe(
-        take(1),
-        switchMap((isAuth) => {
-          if (!isAuth) {
-            return of(router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } }));
-          }
-          return sessionService.restore().pipe(
-            map(() => true),
-            catchError(() =>
-              of(router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } })),
-            ),
-          );
-        }),
-      ),
-    ),
+  return sessionService.restore().pipe(
+    map(() => true),
+    catchError((err: { status?: number; error?: { reason?: string } }) => {
+      const deactivated =
+        err?.status === 403 || (err?.status === 401 && err?.error?.reason === 'deactivated');
+      if (deactivated) {
+        return of(router.createUrlTree(['/login'], { queryParams: { reason: 'deactivated' } }));
+      }
+      return of(router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } }));
+    }),
   );
 };

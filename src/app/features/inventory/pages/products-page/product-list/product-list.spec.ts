@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import ProductList from './product-list';
 import { ProductService } from '../../../services/product-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import { ToastService } from '@core/services/toast-service';
 import { ModalStackService } from '@core/modal-stack-service';
 import { CategoryService } from '../../../services/category-service';

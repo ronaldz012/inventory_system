@@ -23,7 +23,7 @@ import { CurrentRegisterDto } from '@features/sales/dtos/current-register-dto';
 import { SaleService } from '@features/sales/services/sale-service';
 import { CreateSaleDto } from '@features/sales/dtos/create-sale-dto';
 import { ToastService } from '@core/services/toast-service';
-import { PermissionService } from '@features/auth/services/permmision-service';
+import { PermissionService } from '@features/auth/services/permission-service';
 import CreateExpenseModal from '@features/sales/pages/expenses-page/create-expense-modal';
 
 @Component({
