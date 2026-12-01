@@ -34,6 +34,7 @@ import { BranchContextService } from '@core/services/branch-context-service';
     SkeletonList,
     VerifyActionModal,
     ReceptionConfirmModal,
+    ConfirmActionModal,
   ],
   templateUrl: './reception-details.html',
   styles: `
@@ -94,6 +95,11 @@ export default class ReceptionDetails implements OnInit, OnDestroy {
     this.confirmModalOpen,
     () => !this.confirming(),
   );
+
+  /** Eliminación de borrador — permiso receptions `delete`, solo status Draft. */
+  deleting = signal(false);
+  deleteModalOpen = signal(false);
+  private deleteModal = useStackedModal(this.stack, this.deleteModalOpen, () => !this.deleting());
   private printService = inject(LabelPrintService);
 
   sheetFormat = signal<SheetFormat>('a4');
@@ -123,6 +129,7 @@ export default class ReceptionDetails implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.rollbackModal.destroy();
     this.confirmModal.destroy();
+    this.deleteModal.destroy();
   }
 
   private loadDetail(id: GUID): void {
@@ -151,6 +158,46 @@ export default class ReceptionDetails implements OnInit, OnDestroy {
   onRollbackSuccess(): void {
     this.closeRollbackModal();
     this.goBack();
+  }
+
+  // ── Modal: Eliminar borrador ───────────────────────────────────────────────
+  openDeleteModal(): void {
+    this.deleteModal.open();
+  }
+
+  closeDeleteModal(): void {
+    this.deleteModal.close();
+  }
+
+  executeDelete(): void {
+    const id = this.reception()?.id;
+    if (!id || this.deleting()) return;
+
+    this.deleting.set(true);
+    this.receptionService.deleteDraft(id).subscribe({
+      next: () => {
+        this.deleting.set(false);
+        this.closeDeleteModal();
+        this.toast.success('Borrador eliminado.');
+        // Atrás natural (mismo patrón que el revert): pop de la entrada del
+        // detalle muerto, sin duplicar la entrada del listado. Deep link sin
+        // historial → reemplazo (no hay listado previo que duplicar).
+        if (window.history.length > 1) {
+          window.history.back();
+        } else {
+          this.router.navigate(['inventory', 'receptions'], { replaceUrl: true });
+        }
+      },
+      error: (err: unknown) => {
+        this.deleting.set(false);
+        const e = err as { error?: { detail?: string; title?: string }; message?: string };
+        const msg =
+          e?.error?.detail ||
+          e?.error?.title ||
+          'No se pudo eliminar el borrador. Intentá de nuevo.';
+        this.toast.error(msg);
+      },
+    });
   }
 
   // ── Modal: Confirmar borrador ─────────────────────────────────────────────

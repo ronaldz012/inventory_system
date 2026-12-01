@@ -38,6 +38,14 @@ export class ReceptionService {
     return this.http.post<StockReceptionResultDto>(`${this.url}/${id}/items`, dto);
   }
 
+  /**
+   * DELETE /api/Reception/{id} — elimina un borrador (solo status Draft).
+   * Permiso: receptions `delete`. No devuelve nada consumible.
+   */
+  deleteDraft(id: GUID): Observable<unknown> {
+    return this.http.delete<unknown>(`${this.url}/${id}`);
+  }
+
   getAll(query: ReceptionQueryParams): Observable<PagedResult<StockReceptionListDto>> {
     let params = new HttpParams();
 

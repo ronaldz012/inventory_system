@@ -204,6 +204,15 @@
             Confirmar recepción
           </button>
         }
+        @if (perm.canDelete('inventory', 'receptions')) {
+          <button
+            (click)="openDeleteModal()"
+            class="w-full py-2 rounded-xl text-xs font-bold text-feedback-error-text border border-feedback-error/40 hover:bg-feedback-error/10 transition-colors inline-flex items-center justify-center gap-1.5"
+          >
+            <span class="material-icons text-base">delete</span>
+            Eliminar borrador
+          </button>
+        }
       }
 
       @if (r.status === Status.Confirmado) {
@@ -259,5 +268,18 @@
     [submitting]="confirming()"
     (confirm)="executeConfirm()"
     (close)="closeConfirmModal()"
+  />
+}
+
+<!-- ── Modal: Eliminar borrador ── -->
+@if (deleteModalOpen()) {
+  <app-confirm-action-modal
+    title="¿Eliminar borrador?"
+    description="Se elimina definitivamente este borrador de recepción. Esta acción no se puede deshacer."
+    confirmLabel="Sí, eliminar"
+    submittingLabel="Eliminando..."
+    [submitting]="deleting()"
+    (confirm)="executeDelete()"
+    (close)="closeDeleteModal()"
   />
 }
