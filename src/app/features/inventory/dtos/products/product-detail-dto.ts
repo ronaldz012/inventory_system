@@ -32,7 +32,8 @@ export interface ProductVariantDto {
   color: string;
   colorId: GUID;
   price: number;
-  averageCost?: number;
+  /** `products.cost` — `null` sin permiso (contrato Product Stats v1). */
+  averageCost?: number | null;
   /** Último costo de compra confirmado (null si nunca se compró). */
   lastPurchaseCost?: number | null;
   lastPurchaseAt?: string | null;

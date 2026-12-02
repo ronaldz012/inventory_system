@@ -51,6 +51,14 @@ export const routes: Routes = [
                   import('@features/inventory/pages/products-page/product-list/product-list'),
               },
               {
+                path: 'stats',
+                title: 'Estadísticas de Productos',
+                canActivate: [featureGuard],
+                data: { module: 'inventory', feature: 'products', permission: 'stats' },
+                loadComponent: () =>
+                  import('@features/inventory/pages/products-page/product-stats/product-stats'),
+              },
+              {
                 path: ':id/detail',
                 title: 'Detalle de Producto',
                 canActivate: [featureGuard],

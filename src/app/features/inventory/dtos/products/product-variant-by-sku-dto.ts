@@ -8,7 +8,8 @@ export interface ProductVariantBySkuDto {
   colorId: GUID;
   colorName: string;
   price: number;
-  averageCost?: number;
+  /** `products.cost` — `null` sin permiso (contrato Product Stats v1). */
+  averageCost?: number | null;
   branchId: GUID;
   availableStockInBranch: number;
   productId: GUID;

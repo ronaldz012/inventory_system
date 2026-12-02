@@ -1,5 +1,5 @@
-import { MovementType } from "@features/inventory/interfaces/movement-type";
-import { BaseQueryDto } from "../base-query-dto";
+import { MovementType } from '@features/inventory/interfaces/movement-type';
+import { BaseQueryDto } from '../base-query-dto';
 
 export interface ListStockMovementDto {
   id: string;
@@ -10,7 +10,8 @@ export interface ListStockMovementDto {
 
   quantity: number;
 
-  unitCost?: number;
+  /** `products.cost` — `null` sin permiso (contrato Product Stats v1). */
+  unitCost?: number | null;
 
   userName: string;
 
@@ -23,7 +24,4 @@ export interface ListStockMovementDto {
   referenceId: string | null;
 }
 
-export interface StockMovementParams extends BaseQueryDto
-{
-    
-}
+export interface StockMovementParams extends BaseQueryDto {}

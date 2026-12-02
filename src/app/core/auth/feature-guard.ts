@@ -3,7 +3,8 @@ import { Router, CanActivateFn } from '@angular/router';
 import { BranchContextService } from '@core/services/branch-context-service';
 import { SessionFeatureDto } from '@features/auth/models/session-state';
 
-export type FeaturePermission = 'read' | 'create' | 'update' | 'delete' | 'margin' | 'readAll';
+export type FeaturePermission =
+  'read' | 'create' | 'update' | 'delete' | 'margin' | 'readAll' | 'stats' | 'cost';
 
 export interface FeatureRouteData {
   module: string;
