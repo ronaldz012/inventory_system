@@ -1,0 +1,608 @@
+<div class="flex flex-col gap-4 w-full max-w-6xl mx-auto fade-up">
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
+  <div class="flex items-center gap-3">
+    <button type="button" (click)="goBack()" class="btn-icon">
+      <span class="material-icons text-base">arrow_back</span>
+    </button>
+    <div class="flex flex-col">
+      <h1 class="text-lg font-black text-text-main">Estadísticas</h1>
+      <p class="text-xs text-text-muted">Productos · {{ scopeLabel() }}</p>
+    </div>
+  </div>
+
+  <!-- ── Franja 1: controles + dinero global ───────────────────────────── -->
+  <div class="flex flex-col gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      <select
+        (change)="onPeriodChange($event)"
+        aria-label="Período"
+        class="px-3 py-1.5 text-sm bg-bg-muted border border-border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+      >
+        <option value="today" [selected]="periodValue() === 'today'">Hoy</option>
+        <option value="week" [selected]="periodValue() === 'week'">Últimos 7 días</option>
+        <option value="month30" [selected]="periodValue() === 'month30'">Últimos 30 días</option>
+        <option value="month" [selected]="periodValue() === 'month'">Este mes</option>
+        <option value="custom" [selected]="periodValue() === 'custom'">Personalizado</option>
+      </select>
+
+      @if (periodValue() === 'custom') {
+        <input
+          type="date"
+          [max]="maxDay"
+          [value]="draftRange().from"
+          (change)="onFromChange($event)"
+          aria-label="Desde"
+          class="px-3 py-1.5 text-sm bg-bg-muted border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+          [class.border-feedback-error-text]="invalidRange()"
+          [class.border-border]="!invalidRange()"
+        />
+        <input
+          type="date"
+          [max]="maxDay"
+          [value]="draftRange().to"
+          (change)="onToChange($event)"
+          aria-label="Hasta"
+          class="px-3 py-1.5 text-sm bg-bg-muted border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+          [class.border-feedback-error-text]="invalidRange()"
+          [class.border-border]="!invalidRange()"
+        />
+      }
+
+      @if (showBranchPicker()) {
+        <select
+          (change)="onBranchChange($event)"
+          aria-label="Sucursales"
+          class="px-3 py-1.5 text-sm bg-bg-muted border border-border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+        >
+          <option value="all" [selected]="activeBranch() === undefined">
+            Todas ({{ statsBranches().length }})
+          </option>
+          @for (b of statsBranches(); track b.branchId) {
+            <option [value]="b.branchId" [selected]="activeBranch() === b.branchId">
+              {{ b.branchName }}
+            </option>
+          }
+        </select>
+      }
+
+      <!-- Buscador (siempre visible) -->
+      <input
+        type="search"
+        [value]="searchValue()"
+        (input)="onSearchInput($event)"
+        (keydown.enter)="onSearchEnter($event)"
+        placeholder="Buscar SKU, producto, marca, color o talla…"
+        aria-label="Buscar"
+        class="flex-1 min-w-44 px-3 py-1.5 text-sm bg-bg-muted border border-border rounded-xl text-text-main placeholder:text-text-soft focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+      />
+
+      <!-- Popover: categoría / género -->
+      <div class="relative" data-stats-filters>
+        <button
+          type="button"
+          (click)="filtersOpen.set(!filtersOpen())"
+          class="btn btn-secondary btn-sm flex items-center gap-1"
+        >
+          <span class="material-icons text-base">tune</span>
+          Filtros
+          @if (catalogFilterCount() > 0) {
+            <span
+              class="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-accent-ui/15 text-accent-ui"
+            >
+              {{ catalogFilterCount() }}
+            </span>
+          }
+          <span class="material-icons text-base leading-none">{{
+            filtersOpen() ? 'arrow_drop_up' : 'arrow_drop_down'
+          }}</span>
+        </button>
+
+        @if (filtersOpen()) {
+          <div
+            class="absolute left-0 mt-2 z-30 bg-bg-surface border border-border rounded-xl shadow-lg p-4 flex flex-col gap-3 w-64"
+          >
+            <label class="flex flex-col gap-1">
+              <span class="text-xs font-semibold text-text-muted">Categoría</span>
+              <select
+                (change)="onCategoryChange($event)"
+                class="px-3 py-2 text-sm bg-bg-muted border border-border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+              >
+                <option value="" [selected]="state().categoryId === undefined">Todas</option>
+                @for (c of categoryService.categories(); track c.id) {
+                  <option [value]="c.id" [selected]="state().categoryId === c.id">
+                    {{ c.name }}
+                  </option>
+                }
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-1">
+              <span class="text-xs font-semibold text-text-muted">Género</span>
+              <select
+                (change)="onGenderChange($event)"
+                class="px-3 py-2 text-sm bg-bg-muted border border-border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+              >
+                <option value="" [selected]="state().gender === undefined">Todos</option>
+                @for (g of genderOptions; track g.value) {
+                  <option [value]="g.value" [selected]="state().gender === g.value">
+                    {{ g.label }}
+                  </option>
+                }
+              </select>
+            </label>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                (click)="clearCatalogFilters()"
+                [disabled]="catalogFilterCount() === 0"
+                class="text-xs font-bold text-accent-ui transition-colors duration-150 hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed"
+              >
+                Quitar filtros
+              </button>
+              <button type="button" (click)="filtersOpen.set(false)" class="btn btn-primary btn-sm">
+                Listo
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Dinero global: vendido + margen (según capabilities) -->
+      @if (canSeeRevenue() || canSeeCost()) {
+        <div class="ml-auto flex items-baseline gap-1.5">
+          @if (canSeeRevenue()) {
+            <span
+              class="font-mono text-lg font-black text-text-main"
+              title="Ventas netas del período: devoluciones y descuentos ya descontados."
+            >
+              {{ header()?.totals?.netRevenue | money: 'symbol' }}
+            </span>
+          }
+          @if (canSeeRevenue() && canSeeCost()) {
+            <span class="text-text-soft">·</span>
+          }
+          @if (canSeeCost()) {
+            <span
+              class="font-mono text-sm font-bold text-text-muted"
+              title="Margen nominal ponderado a precio de lista."
+            >
+              {{ header()?.totals?.nominalMarginPct ?? '—' }}%
+            </span>
+          }
+        </div>
+      }
+    </div>
+
+    @if (invalidRange()) {
+      <p class="text-xs font-medium text-feedback-error-text">
+        La fecha inicial no puede ser posterior a la final.
+      </p>
+    }
+  </div>
+
+  <!-- ── Franja 2: recetas en una línea ────────────────────────────────── -->
+  <div class="flex flex-wrap items-center gap-2">
+    <button
+      type="button"
+      (click)="showDormidos()"
+      title="Variantes con stock que no registran ventas hace 60 días o más (o nunca). Click para verlas en la tabla."
+      class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors"
+      [class]="
+        dormidosActive()
+          ? 'bg-feedback-warning/15 border-feedback-warning text-feedback-warning-text'
+          : 'bg-bg-surface border-border text-text-main hover:border-border-strong'
+      "
+    >
+      <span class="material-icons text-base">bedtime</span>
+      <span>{{ dormidosCount() ?? '—' }} dormidos</span>
+      @if (canSeeCost()) {
+        <span class="font-mono font-normal text-text-muted">· Bs {{ dormidosCost() | money }}</span>
+      }
+      <span class="font-normal text-text-soft">· ver</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="showPorAcabarse()"
+      title="Variantes que venden y cuyo stock cubre menos de 4 semanas (lista de reposición). Click para verlas en la tabla."
+      class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors"
+      [class]="
+        porAcabarseActive()
+          ? 'bg-feedback-warning/15 border-feedback-warning text-feedback-warning-text'
+          : 'bg-bg-surface border-border text-text-main hover:border-border-strong'
+      "
+    >
+      <span class="material-icons text-base">trending_down</span>
+      <span>{{ porAcabarseCount() ?? '—' }} por acabarse</span>
+      <span class="font-normal text-text-soft">· ver</span>
+    </button>
+  </div>
+
+  <!-- ── Error del header ──────────────────────────────────────────────── -->
+  @if (error()) {
+    <div
+      class="flex items-center gap-3 px-4 py-3 rounded-xl border border-feedback-error bg-feedback-error/10"
+    >
+      <span class="material-icons text-feedback-error-text">error_outline</span>
+      <p class="text-sm text-text-main flex-1">{{ error() }}</p>
+      <button type="button" (click)="retryAll()" class="btn btn-secondary btn-sm">
+        Reintentar
+      </button>
+    </div>
+  }
+
+  <!-- ── Franja 3: tabla (el cuerpo) ───────────────────────────────────── -->
+  <div class="bg-bg-surface rounded-xl border border-border shadow-xs overflow-hidden">
+    @if (rowsLoading()) {
+      <div class="px-4 py-4">
+        <app-skeleton-list [rows]="8" [columns]="6" />
+      </div>
+    } @else if (rowsError()) {
+      <div class="flex flex-col items-center gap-3 px-4 py-8">
+        <span class="material-icons text-3xl text-feedback-error-text">error_outline</span>
+        <p class="text-sm text-text-main">{{ rowsError() }}</p>
+        <button type="button" (click)="retryRows()" class="btn btn-primary btn-sm">
+          Reintentar
+        </button>
+      </div>
+    } @else if ((rows()?.totalCount ?? 0) === 0) {
+      <div class="flex flex-col items-center gap-2 px-4 py-12 text-center">
+        <span class="material-icons text-3xl text-text-soft opacity-60">inventory_2</span>
+        <p class="text-sm text-text-muted">Sin variantes que coincidan con los filtros.</p>
+        <button
+          type="button"
+          (click)="clearFilters()"
+          class="font-inter text-xs font-bold text-accent-ui transition-colors duration-150 hover:underline"
+        >
+          Limpiar filtros
+        </button>
+      </div>
+    } @else {
+      @let page = rows()!;
+
+      <div class="overflow-x-auto">
+        <div class="min-w-fit">
+          <!-- Cabezal ordenable — columnas según el contexto -->
+          <div
+            class="grid gap-2 px-4 py-2.5 bg-bg-muted border-b border-border table-header"
+            [style.grid-template-columns]="gridCols()"
+          >
+            <button
+              type="button"
+              (click)="toggleSort('Sku')"
+              class="text-left hover:text-text-main"
+            >
+              SKU
+              @if (sortIcon('Sku')) {
+                <span class="material-icons text-sm align-middle">{{ sortIcon('Sku') }}</span>
+              }
+            </button>
+            <button
+              type="button"
+              (click)="toggleSort('ProductName')"
+              class="text-left hover:text-text-main"
+            >
+              Producto
+              @if (sortIcon('ProductName')) {
+                <span class="material-icons text-sm align-middle">{{
+                  sortIcon('ProductName')
+                }}</span>
+              }
+            </button>
+
+            @if (tableMode() === 'default') {
+              <button
+                type="button"
+                (click)="toggleSort('Units')"
+                class="text-right hover:text-text-main"
+              >
+                Vendidas
+                @if (sortIcon('Units')) {
+                  <span class="material-icons text-sm align-middle">{{ sortIcon('Units') }}</span>
+                }
+              </button>
+              <button
+                type="button"
+                (click)="toggleSort('Stock')"
+                class="text-right hover:text-text-main"
+              >
+                Stock
+                @if (sortIcon('Stock')) {
+                  <span class="material-icons text-sm align-middle">{{ sortIcon('Stock') }}</span>
+                }
+              </button>
+              <button
+                type="button"
+                (click)="toggleSort('WeeksOfCover')"
+                class="text-right hover:text-text-main"
+                title="Semanas de stock al ritmo de venta actual."
+              >
+                Cobertura
+                @if (sortIcon('WeeksOfCover')) {
+                  <span class="material-icons text-sm align-middle">{{
+                    sortIcon('WeeksOfCover')
+                  }}</span>
+                }
+              </button>
+              <button
+                type="button"
+                (click)="toggleSort('DaysSinceLastSale')"
+                class="text-right hover:text-text-main"
+              >
+                Sin venta
+                @if (sortIcon('DaysSinceLastSale')) {
+                  <span class="material-icons text-sm align-middle">{{
+                    sortIcon('DaysSinceLastSale')
+                  }}</span>
+                }
+              </button>
+              @if (canSeeCost()) {
+                <button
+                  type="button"
+                  (click)="toggleSort('StockValue')"
+                  class="text-right hover:text-text-main"
+                >
+                  Valor a costo
+                  @if (sortIcon('StockValue')) {
+                    <span class="material-icons text-sm align-middle">{{
+                      sortIcon('StockValue')
+                    }}</span>
+                  }
+                </button>
+              }
+            } @else if (tableMode() === 'dormidos') {
+              <button
+                type="button"
+                (click)="toggleSort('Stock')"
+                class="text-right hover:text-text-main"
+              >
+                Stock
+                @if (sortIcon('Stock')) {
+                  <span class="material-icons text-sm align-middle">{{ sortIcon('Stock') }}</span>
+                }
+              </button>
+              <button
+                type="button"
+                (click)="toggleSort('DaysSinceLastSale')"
+                class="text-right hover:text-text-main"
+              >
+                Días sin venta
+                @if (sortIcon('DaysSinceLastSale')) {
+                  <span class="material-icons text-sm align-middle">{{
+                    sortIcon('DaysSinceLastSale')
+                  }}</span>
+                }
+              </button>
+              @if (canSeeCost()) {
+                <button
+                  type="button"
+                  (click)="toggleSort('StockValue')"
+                  class="text-right hover:text-text-main"
+                >
+                  Valor a costo
+                  @if (sortIcon('StockValue')) {
+                    <span class="material-icons text-sm align-middle">{{
+                      sortIcon('StockValue')
+                    }}</span>
+                  }
+                </button>
+              }
+            } @else {
+              <span class="text-right">Unid./sem</span>
+              <button
+                type="button"
+                (click)="toggleSort('WeeksOfCover')"
+                class="text-right hover:text-text-main"
+                title="Semanas de stock al ritmo de venta actual."
+              >
+                Cobertura
+                @if (sortIcon('WeeksOfCover')) {
+                  <span class="material-icons text-sm align-middle">{{
+                    sortIcon('WeeksOfCover')
+                  }}</span>
+                }
+              </button>
+              <button
+                type="button"
+                (click)="toggleSort('Stock')"
+                class="text-right hover:text-text-main"
+              >
+                Stock
+                @if (sortIcon('Stock')) {
+                  <span class="material-icons text-sm align-middle">{{ sortIcon('Stock') }}</span>
+                }
+              </button>
+            }
+          </div>
+
+          <!-- Filas — dos líneas: producto + talla/color arriba, categoría · marca abajo -->
+          <ul class="flex flex-col divide-y divide-border font-inter text-sm text-text-main">
+            @for (row of page.items; track row.variantId; let i = $index) {
+              <li
+                class="row-enter grid gap-2 items-center px-4 py-2"
+                [style.grid-template-columns]="gridCols()"
+                [style.animation-delay.ms]="i * 25"
+              >
+                <span class="font-mono text-xs text-text-muted truncate">{{ row.sku }}</span>
+
+                <div class="flex flex-col min-w-0">
+                  <span class="truncate font-semibold">
+                    {{ row.productName }}
+                    <span class="text-xs font-normal text-text-muted">
+                      {{ row.sizeName }} · {{ row.colorName }}
+                    </span>
+                    @if (!row.productIsActive) {
+                      <span class="text-xs font-normal text-text-soft">(inactiva)</span>
+                    }
+                  </span>
+                  <span class="truncate text-xs text-text-soft">
+                    {{ row.categoryName }} · {{ row.brandName }}
+                  </span>
+                </div>
+
+                @if (tableMode() === 'default') {
+                  <span class="text-right font-mono">{{ row.unitsSold }}</span>
+                  <span class="text-right font-mono">{{ row.stock }}</span>
+                  <span class="text-right text-xs font-mono text-text-muted">{{
+                    coverLabel(row)
+                  }}</span>
+                  <span
+                    class="text-right text-xs text-text-muted"
+                    [title]="'Última venta: ' + lastSaleLabel(row)"
+                    >{{ daysLabel(row) }}</span
+                  >
+                  @if (canSeeCost()) {
+                    <span class="text-right font-mono text-text-muted">{{
+                      row.stockValueAtCost | money
+                    }}</span>
+                  }
+                } @else if (tableMode() === 'dormidos') {
+                  <span class="text-right font-mono">{{ row.stock }}</span>
+                  <span
+                    class="text-right text-xs text-text-muted"
+                    [title]="'Última venta: ' + lastSaleLabel(row)"
+                    >{{ daysLabel(row) }}</span
+                  >
+                  @if (canSeeCost()) {
+                    <span class="text-right font-mono text-text-muted">{{
+                      row.stockValueAtCost | money
+                    }}</span>
+                  }
+                } @else {
+                  <span class="text-right font-mono">{{ perWeek(row) }}</span>
+                  <span class="text-right text-xs font-mono text-text-muted">{{
+                    coverLabel(row)
+                  }}</span>
+                  <span class="text-right font-mono">{{ row.stock }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 border-t border-border">
+        <app-paginator
+          [page]="state().page"
+          [pageSize]="state().pageSize"
+          [totalItems]="page.totalCount"
+          (pageChange)="onPageChange($event)"
+          (pageSizeChange)="onPageSizeChange($event)"
+        />
+      </div>
+    }
+  </div>
+
+  <!-- ── Franja 4: Surtido (colapsado; se abre al armar el pedido) ─────── -->
+  <div class="bg-bg-surface rounded-xl border border-border shadow-xs overflow-hidden">
+    <button
+      type="button"
+      (click)="toggleSurtido()"
+      [attr.aria-expanded]="surtidoOpen()"
+      class="w-full flex items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-bg-muted/50"
+    >
+      <span class="material-icons text-base text-text-muted">{{
+        surtidoOpen() ? 'expand_less' : 'expand_more'
+      }}</span>
+      <span class="text-sm font-bold text-text-main">Surtido</span>
+      <span class="text-xs text-text-muted">para el próximo pedido</span>
+    </button>
+
+    @if (surtidoOpen()) {
+      <div class="px-4 pb-4 pt-1 border-t border-border flex flex-col gap-3">
+        <select
+          (change)="onSurtidoCategoryChange($event)"
+          aria-label="Categoría del surtido"
+          class="max-w-64 px-3 py-1.5 text-sm bg-bg-muted border border-border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+        >
+          <option value="" [selected]="surtidoCategoryId() === undefined">
+            Elegí una categoría…
+          </option>
+          @for (c of categoryService.categories(); track c.id) {
+            <option [value]="c.id" [selected]="surtidoCategoryId() === c.id">{{ c.name }}</option>
+          }
+        </select>
+
+        @if (surtidoLoading()) {
+          <app-skeleton-list [rows]="3" [columns]="3" />
+        } @else if (surtidoError()) {
+          <div class="flex items-center gap-2 text-sm text-text-main">
+            <span class="material-icons text-base text-feedback-error-text">error_outline</span>
+            {{ surtidoError() }}
+            <button type="button" (click)="retrySurtido()" class="btn btn-secondary btn-sm ml-2">
+              Reintentar
+            </button>
+          </div>
+        } @else {
+          <div class="grid lg:grid-cols-3 gap-4">
+            <!-- Curva de tallas de la categoría elegida -->
+            <div class="flex flex-col gap-2">
+              <p class="table-header">Curva de tallas</p>
+              @if (!surtidoCategoryId()) {
+                <p class="text-xs text-text-muted">
+                  Elegí una categoría para ver cómo se reparten sus tallas.
+                </p>
+              } @else if (sizeCurve().length === 0) {
+                <p class="text-xs text-text-muted">Sin datos en el período.</p>
+              } @else {
+                @for (row of sizeCurve(); track row.id) {
+                  <div class="flex flex-col gap-1">
+                    <div class="flex items-baseline justify-between gap-2 text-xs">
+                      <span class="font-semibold text-text-main truncate">{{ row.label }}</span>
+                      <span class="font-mono text-text-main">{{ row.units }} u</span>
+                    </div>
+                    <div class="h-1 rounded-full bg-bg-muted overflow-hidden">
+                      <div class="h-full bg-accent-ui" [style.width.%]="row.sharePct"></div>
+                    </div>
+                    <span class="text-[11px] text-text-soft">{{ row.stockUnits }} en stock</span>
+                  </div>
+                }
+              }
+            </div>
+
+            <!-- Mix por categoría -->
+            <div class="flex flex-col gap-2">
+              <p class="table-header">Por categoría</p>
+              @if (mixCategories().length === 0) {
+                <p class="text-xs text-text-muted">Sin datos en el período.</p>
+              } @else {
+                @for (row of mixCategories(); track row.id) {
+                  <div class="flex flex-col gap-1">
+                    <div class="flex items-baseline justify-between gap-2 text-xs">
+                      <span class="font-semibold text-text-main truncate">{{ row.label }}</span>
+                      <span class="font-mono text-text-main">{{ row.units }} u</span>
+                    </div>
+                    <div class="h-1 rounded-full bg-bg-muted overflow-hidden">
+                      <div class="h-full bg-accent-ui" [style.width.%]="row.sharePct"></div>
+                    </div>
+                  </div>
+                }
+              }
+            </div>
+
+            <!-- Mix por marca -->
+            <div class="flex flex-col gap-2">
+              <p class="table-header">Por marca</p>
+              @if (mixBrands().length === 0) {
+                <p class="text-xs text-text-muted">Sin datos en el período.</p>
+              } @else {
+                @for (row of mixBrands(); track row.id) {
+                  <div class="flex flex-col gap-1">
+                    <div class="flex items-baseline justify-between gap-2 text-xs">
+                      <span class="font-semibold text-text-main truncate">{{ row.label }}</span>
+                      <span class="font-mono text-text-main">{{ row.units }} u</span>
+                    </div>
+                    <div class="h-1 rounded-full bg-bg-muted overflow-hidden">
+                      <div class="h-full bg-accent-ui" [style.width.%]="row.sharePct"></div>
+                    </div>
+                  </div>
+                }
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>

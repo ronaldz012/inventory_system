@@ -1,0 +1,50 @@
+/**
+ * `GET /api/Product/stats/summary` — KPIs y breakdowns sobre todo el conjunto
+ * filtrado (no paginado). Contrato congelado (ver doc de Product Stats v1).
+ *
+ * Campos de plata: llegan `null` cuando el actor no tiene el permiso
+ * (`stockAtCost`/`nominalMarginPct` → `products.cost`;
+ * `netRevenue`/`revenue` → `sales.readAll`). El frontend muestra `—`
+ * (MoneyPipe lo hace solo) y oculta columnas según `capabilities` — nunca cero.
+ */
+
+export interface ProductStatsCapabilities {
+  canSeeCost: boolean;
+  canSeeRevenue: boolean;
+}
+
+export interface ProductStatsTotals {
+  branchesInScope: number;
+  variantsInScope: number;
+  deadVariants: number;
+  unitsSold: number;
+  stockUnits: number;
+  sellThroughPct: number;
+  /** `products.cost` — `null` sin permiso. */
+  stockAtCost: number | null;
+  /** `products.cost` — `null` sin permiso. */
+  nominalMarginPct: number | null;
+  /** `sales.readAll` — `null` sin permiso. */
+  netRevenue: number | null;
+}
+
+/** Fila de `byCategory` / `byBrand` / `bySize` / `byBranch`. */
+export interface ProductStatsBreakdownEntry {
+  id: string;
+  label: string;
+  units: number;
+  stockUnits: number;
+  /** `sales.readAll` — `null` sin permiso. */
+  revenue: number | null;
+  sharePct: number;
+}
+
+export interface ProductStatsSummaryDto {
+  totals: ProductStatsTotals;
+  capabilities: ProductStatsCapabilities;
+  byCategory: ProductStatsBreakdownEntry[];
+  byBrand: ProductStatsBreakdownEntry[];
+  bySize: ProductStatsBreakdownEntry[];
+  /** Una entrada por sucursal del scope (con ceros si no movió nada). */
+  byBranch: ProductStatsBreakdownEntry[];
+}

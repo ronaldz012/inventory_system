@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, OnDestroy, signal, untracked } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ProductService } from '../../../services/product-service';
 import { ListProductDto } from '../../../dtos/products/list-product-dto';
@@ -25,7 +25,15 @@ import { readQuery, writeQuery } from '@shared/utils/list-query';
 @Component({
   selector: 'app-product-list',
   standalone: true,
-  imports: [ProductItem, SkeletonList, Paginator, ProductFilterBar, CreateProductModal, ProductEditPanel],
+  imports: [
+    RouterLink,
+    ProductItem,
+    SkeletonList,
+    Paginator,
+    ProductFilterBar,
+    CreateProductModal,
+    ProductEditPanel,
+  ],
   template: `
     <div class="flex flex-col gap-3">
       <!-- Header: título + acciones -->
@@ -33,18 +41,33 @@ import { readQuery, writeQuery } from '@shared/utils/list-query';
         <h1 class="text-lg font-black text-text-main">Productos</h1>
 
         <div class="flex items-center gap-2 shrink-0">
+          @if (perm.can('inventory', 'products', 'stats')) {
+            <a
+              routerLink="/inventory/products/stats"
+              class="btn btn-secondary btn-sm flex items-center gap-1"
+              title="Estadísticas"
+              aria-label="Estadísticas"
+            >
+              <span class="material-icons text-base">insights</span>
+              <span class="hidden sm:inline">Estadísticas</span>
+            </a>
+          }
+
           <button
             type="button"
             (click)="goToCatalogs()"
             class="btn btn-secondary btn-sm flex items-center gap-1"
+            title="Catálogos"
+            aria-label="Catálogos"
           >
             <span class="material-icons text-base">category</span>
-            Catálogos
+            <span class="hidden sm:inline">Catálogos</span>
           </button>
 
           @if (perm.canCreate('inventory', 'products')) {
             <button type="button" (click)="openCreateModal()" class="btn btn-primary btn-sm">
-              + Nuevo producto
+              +<span class="hidden sm:inline"> Nuevo producto</span
+              ><span class="sm:hidden"> Nuevo</span>
             </button>
           }
         </div>
@@ -229,7 +252,9 @@ export default class ProductList implements OnDestroy {
       },
       error: (err: unknown) => {
         const e = err as { error?: { detail?: string; title?: string }; message?: string };
-        this.toast.error(e?.error?.detail || e?.error?.title || e?.message || 'No se pudo cargar el producto.');
+        this.toast.error(
+          e?.error?.detail || e?.error?.title || e?.message || 'No se pudo cargar el producto.',
+        );
       },
     });
   }
@@ -253,7 +278,9 @@ export default class ProductList implements OnDestroy {
       error: (err: unknown) => {
         this.editSubmitting.set(false);
         const e = err as { error?: { detail?: string; title?: string }; message?: string };
-        this.toast.error(e?.error?.detail || e?.error?.title || e?.message || 'Error al actualizar el producto.');
+        this.toast.error(
+          e?.error?.detail || e?.error?.title || e?.message || 'Error al actualizar el producto.',
+        );
       },
     });
   }

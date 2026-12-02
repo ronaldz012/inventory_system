@@ -83,13 +83,13 @@ export type VariantAction =
         }
         <span class="tabular-nums font-semibold text-center">{{ variant().totalAvailable }}</span>
         <span class="tabular-nums font-semibold text-right">{{ variant().price | money }}</span>
-        @if (perm.canUpdate('inventory', 'products')) {
+        @if (perm.can('inventory', 'products', 'cost')) {
           <span class="field-value text-right">{{ variant().averageCost | money }}</span>
           <span
             class="field-value font-mono text-right"
-            [class.text-feedback-success-text]="variant().price - (variant().averageCost ?? 0) > 0"
-            [class.text-text-soft]="variant().price - (variant().averageCost ?? 0) <= 0"
-            >{{ variant().price - (variant().averageCost ?? 0) | money }}</span
+            [class.text-feedback-success-text]="(marginOf() ?? 0) > 0"
+            [class.text-text-soft]="(marginOf() ?? 0) <= 0"
+            >{{ marginOf() | money }}</span
           >
         }
         <div class="relative flex justify-end">
@@ -249,7 +249,7 @@ export type VariantAction =
                   >
                 </div>
               </div>
-              @if (perm.canUpdate('inventory', 'products')) {
+              @if (perm.can('inventory', 'products', 'cost')) {
                 <p class="text-xs text-text-muted">
                   Costo
                   <span class="font-mono font-semibold text-text-main">{{
@@ -257,7 +257,7 @@ export type VariantAction =
                   }}</span>
                   · Margen
                   <span class="font-mono font-semibold text-text-main">{{
-                    variant().price - (variant().averageCost ?? 0) | money
+                    marginOf() | money
                   }}</span>
                 </p>
               }
@@ -314,6 +314,16 @@ export class ProductDetailVariant {
 
   getStock(branchId: string): number {
     return this.variant().branchStocks.find((s) => s.branchId === branchId)?.stock ?? 0;
+  }
+
+  /**
+   * Margen nominal por unidad — `null` si el costo llegó `null` (sin
+   * `products.cost`, contrato Product Stats v1): sin costo no se "inventa"
+   * margen a precio de lista.
+   */
+  marginOf(): number | null {
+    const v = this.variant();
+    return v.averageCost == null ? null : v.price - v.averageCost;
   }
 
   parts(text: string) {

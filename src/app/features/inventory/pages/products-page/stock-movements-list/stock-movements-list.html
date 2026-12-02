@@ -92,7 +92,7 @@
               <!-- Usuario y Notas -->
               <p class="text-xs text-text-muted truncate">
                 <span class="font-semibold">{{ m.userName }}</span>
-                @if (perm.can('inventory', 'products', 'update')) {
+                @if (perm.can('inventory', 'products', 'cost')) {
                   · costo {{ m.unitCost | money: 'symbol' }}
                 }
                 {{ m.notes ? '· ' + m.notes : '' }}
@@ -138,7 +138,7 @@
               </span>
 
               <!-- Costo -->
-              @if (perm.can('inventory', 'products', 'update')) {
+              @if (perm.can('inventory', 'products', 'cost')) {
                 <span class="pr-4 text-right font-mono text-xs text-text-soft">
                   {{ m.unitCost | money: 'symbol' }}
                 </span>
