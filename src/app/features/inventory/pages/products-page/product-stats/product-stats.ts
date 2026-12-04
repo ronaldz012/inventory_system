@@ -26,8 +26,6 @@ import { PagedResult } from '../../../dtos/paged-result';
 import {
   daysAgoRange,
   defaultStatsState,
-  DORMANT_DAYS,
-  DORMANT_MAX_NET_UNITS,
   isStatsDefault,
   LOW_COVER_WEEKS,
   matchPeriod,
@@ -37,6 +35,8 @@ import {
   sameStatsBase,
   sameStatsTable,
   serializeProductStatsView,
+  STALLED_DAYS,
+  STALLED_MAX_NET_UNITS,
   STATS_PERIOD_LABELS,
   STATS_SORT_LABELS,
   STATS_VIEW_LABELS,
@@ -55,7 +55,7 @@ const COVER_OK_FALLBACK = 8;
 /**
  * Estadísticas de Productos (`/inventory/products/stats`) — UNA pantalla.
  *
- * El PERÍODO es la única ventana de ventas (master). Las vistas (sin ventas /
+ * El PERÍODO es la única ventana de ventas (master). Las vistas (estancados /
  * por acabarse) son presets de UI que combinan período, filtros y orden; el
  * backend no conoce "recetas", solo filtros genéricos. La vista se DERIVA del
  * estado (`viewOf`) y el panel es un borrador (`app-product-stats-panel`).
@@ -80,8 +80,8 @@ export default class ProductStats implements OnInit, OnDestroy {
 
   /** Summary de la vista base: dinero del header, capabilities y totales. */
   header = signal<ProductStatsSummaryDto | null>(null);
-  /** Conteo del preset "sin ventas" (con su propia ventana de 60 días). */
-  dormantSummary = signal<ProductStatsSummaryDto | null>(null);
+  /** Conteo del preset "estancados" (con su propia ventana de 60 días). */
+  stalledSummary = signal<ProductStatsSummaryDto | null>(null);
   /** Conteo del preset "por acabarse" (con el período actual). */
   lowCoverSummary = signal<ProductStatsSummaryDto | null>(null);
 
@@ -158,7 +158,7 @@ export default class ProductStats implements OnInit, OnDestroy {
   readonly view = computed(() => viewOf(this.state()));
   readonly periodValue = computed(() => matchPeriod(this.state()));
 
-  readonly dormantCount = computed(() => this.dormantSummary()?.totals.variantsInScope ?? null);
+  readonly stalledCount = computed(() => this.stalledSummary()?.totals.variantsInScope ?? null);
   readonly lowCoverCount = computed(() => this.lowCoverSummary()?.totals.variantsInScope ?? null);
 
   /** Filtros de catálogo/búsqueda activos (para el punto del botón). */
@@ -205,8 +205,9 @@ export default class ProductStats implements OnInit, OnDestroy {
   readonly gridCols = computed(() => {
     const view = this.view();
     const cost = this.canSeeCost();
-    if (view === 'dead') {
-      const cols = ['6.5rem', 'minmax(13rem,2fr)', '4rem', '4rem', '6.5rem'];
+    if (view === 'stalled') {
+      // Netas + stock + rotación: el peso real del stock estancado.
+      const cols = ['6.5rem', 'minmax(13rem,2fr)', '4rem', '4rem', '5rem', '6.5rem'];
       if (cost) cols.push('6.5rem');
       return cols.join(' ');
     }
@@ -304,15 +305,15 @@ export default class ProductStats implements OnInit, OnDestroy {
       .summary(
         {
           ...base,
-          ...daysAgoRange(DORMANT_DAYS),
+          ...daysAgoRange(STALLED_DAYS),
           withStock: true,
-          maxNetUnits: DORMANT_MAX_NET_UNITS,
+          maxNetUnits: STALLED_MAX_NET_UNITS,
         },
         ids,
       )
       .subscribe({
-        next: (s) => this.dormantSummary.set(s),
-        error: () => this.dormantSummary.set(null),
+        next: (s) => this.stalledSummary.set(s),
+        error: () => this.stalledSummary.set(null),
       });
     // Sin `withStock`: stock 0 es lo más urgente de la lista de reposición.
     this.statsService.summary({ ...base, maxWeeksOfCover: LOW_COVER_WEEKS }, ids).subscribe({
@@ -501,6 +502,24 @@ export default class ProductStats implements OnInit, OnDestroy {
   /** "40 vendidas · 2 devueltas · 38 netas" — desglose del número mostrado. */
   soldTitle(row: ProductStatsVariantRow): string {
     return `${row.unitsSold} vendidas · ${row.unitsReturned} devueltas · ${row.netUnits} netas`;
+  }
+
+  /**
+   * Rotación del período (`sellThroughPct`): cuánto del stock disponible
+   * (netas + stock) se vendió. El backend la calcula; acá solo se formatea y
+   * se blinda el caso no finito (`netUnits = -stock`, todo devuelto).
+   */
+  rotationLabel(row: ProductStatsVariantRow): string {
+    if (!Number.isFinite(row.sellThroughPct)) return '—';
+    return `${Math.max(0, row.sellThroughPct).toFixed(0)}%`;
+  }
+
+  rotationTitle(row: ProductStatsVariantRow): string {
+    if (!Number.isFinite(row.sellThroughPct)) {
+      return 'Rotación no calculable: las devoluciones igualan el stock disponible.';
+    }
+    const total = row.netUnits + row.stock;
+    return `Rotación: ${Math.max(0, row.sellThroughPct).toFixed(1)}% — de ${total} unidades disponibles (stock + netas), se vendieron ${row.netUnits}.`;
   }
 
   /** Días sin venta en llano: "Nunca" o "90 d". */

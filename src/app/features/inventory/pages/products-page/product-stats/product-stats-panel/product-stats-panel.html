@@ -32,23 +32,32 @@
         <div class="grid grid-cols-3 gap-2">
           <button
             type="button"
-            (click)="setView('dead')"
-            [attr.aria-pressed]="view() === 'dead'"
-            title="Preset: 60 días, solo con stock y sin ventas netas. Se puede ajustar."
+            (click)="setView('stalled')"
+            [attr.aria-pressed]="view() === 'stalled'"
+            [title]="
+              'Preset: ' +
+              stalledDays +
+              ' días, solo con stock y ≤ ' +
+              stalledMaxNetUnits +
+              ' netas. Ordena por stock: lo que más pesa, primero. Se puede ajustar.'
+            "
             class="flex flex-col gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors"
             [class]="
-              view() === 'dead'
+              view() === 'stalled'
                 ? 'border-accent-ui bg-accent-ui/10'
                 : 'border-border hover:bg-bg-muted'
             "
           >
             <span class="text-xs font-semibold text-text-main">
-              Sin ventas
-              @if (dormantCount() !== null) {
-                <span class="text-text-muted font-normal">· {{ dormantCount() }}</span>
+              Estancados
+              @if (stalledCount() !== null) {
+                <span class="text-text-muted font-normal">· {{ stalledCount() }}</span>
               }
             </span>
-            <span class="text-[10px] leading-tight text-text-muted"> Con stock y 0 netas </span>
+            <span class="text-[10px] leading-tight text-text-muted">
+              {{ stalledDays }} d · ≤ {{ draft().maxNetUnits ?? stalledMaxNetUnits }} netas · por
+              stock
+            </span>
           </button>
 
           <button
@@ -171,7 +180,7 @@
               min="0"
               max="9999"
               step="1"
-              [value]="draft().maxNetUnits ?? dormantMaxNetUnits"
+              [value]="draft().maxNetUnits ?? stalledMaxNetUnits"
               [disabled]="draft().maxNetUnits == null"
               (change)="onMaxNetUnitsChange($event)"
               aria-label="Máximo de unidades netas vendidas en el período"

@@ -4,7 +4,7 @@ import { asNumber, asOptionalBool, asOptionalString } from '@shared/utils/list-q
  * Query de Product Stats — estado completo de la vista en la URL.
  *
  * · El PERÍODO es la única ventana de ventas: aplica a totals, vistas y tabla.
- * · Las vistas (sin ventas / por acabarse) son presets de UI que combinan
+ * · Las vistas (estancados / por acabarse) son presets de UI que combinan
  *   período, filtros y orden; no son conceptos nuevos del backend. La vista
  *   se DERIVA del estado (`viewOf`), nunca se guarda.
  * · Las fechas viven en la URL como días locales `YYYY-MM-DD` (legibles y sin
@@ -91,9 +91,10 @@ export interface ProductStatsFilters {
   /** Solo variantes con stock. */
   withStock?: boolean;
   /**
-   * Receta "dormidos": solo variantes con stock y `netUnits <= N` en el
-   * período (`0` = sin ventas netas, incluye neto negativo). `2` = poco
-   * movimiento. Mismo reloj que toda la pantalla.
+   * Receta "estancados": solo variantes con stock y `netUnits <= N` en el
+   * período (`0` = sin ventas netas, incluye neto negativo). El backend no
+   * filtra por stock ni por rotación: eso se resuelve con el orden y la
+   * columna `sellThroughPct`.
    */
   maxNetUnits?: number;
   /**
@@ -123,21 +124,25 @@ export const STATS_DEFAULTS = {
   pageSize: 25,
 };
 
-/** Ventana de la vista "sin ventas" (60 días). El default de la pantalla es 30. */
-export const DORMANT_DAYS = 60;
+/** Ventana de la vista "estancados" (60 días). El default de la pantalla es 30. */
+export const STALLED_DAYS = 60;
 
 /** Receta "por acabarse": cobertura ≤ N semanas (urgente, no el target del server). */
 export const LOW_COVER_WEEKS = 2;
 
-/** Receta "sin ventas": `maxNetUnits` del preset (0 = sin ventas netas). */
-export const DORMANT_MAX_NET_UNITS = 0;
+/**
+ * Receta "estancados": `maxNetUnits` del preset (≈1 unidad/mes en la ventana).
+ * El backend solo filtra por unidades netas; el peso real lo pone el orden por
+ * stock y la columna de rotación (`sellThroughPct`).
+ */
+export const STALLED_MAX_NET_UNITS = 2;
 
 /** Vista de la pantalla: estado de fábrica, preset o combinación a medida. */
-export type StatsView = 'default' | 'dead' | 'lowCover' | 'custom';
+export type StatsView = 'default' | 'stalled' | 'lowCover' | 'custom';
 
 export const STATS_VIEW_LABELS: Record<StatsView, string> = {
   default: 'Estándar',
-  dead: 'Sin ventas',
+  stalled: 'Estancados',
   lowCover: 'Por acabarse',
   custom: 'Personalizado',
 };
@@ -148,7 +153,7 @@ export const STATS_VIEW_LABELS: Record<StatsView, string> = {
  */
 export function viewOf(s: ProductStatsViewState): StatsView {
   if (s.maxWeeksOfCover != null) return 'lowCover';
-  if (s.maxNetUnits === DORMANT_MAX_NET_UNITS && s.withStock) return 'dead';
+  if (s.maxNetUnits != null && s.withStock) return 'stalled';
   return isStatsDefault(s) ? 'default' : 'custom';
 }
 
@@ -189,14 +194,15 @@ export function isStatsDefault(s: ProductStatsViewState): boolean {
 
 /** Aplica un preset completo (o suelta el de stock en "Personalizado"). */
 export function applyStatsView(s: ProductStatsViewState, view: StatsView): ProductStatsViewState {
-  if (view === 'dead') {
+  if (view === 'stalled') {
     return {
       ...s,
-      ...daysAgoRange(DORMANT_DAYS),
+      ...daysAgoRange(STALLED_DAYS),
       withStock: true,
-      maxNetUnits: DORMANT_MAX_NET_UNITS,
+      maxNetUnits: STALLED_MAX_NET_UNITS,
       maxWeeksOfCover: undefined,
-      sortBy: 'DaysSinceLastSale',
+      // Las unidades netas filtran; el stock ordena: lo que más pesa, primero.
+      sortBy: 'Stock',
       sortDescending: true,
       page: 1,
     };
@@ -248,7 +254,7 @@ export function statsPeriodRange(
     return { from: to, to };
   }
   if (preset === 'month30') return daysAgoRange(30, now);
-  if (preset === 'days60') return daysAgoRange(DORMANT_DAYS, now);
+  if (preset === 'days60') return daysAgoRange(STALLED_DAYS, now);
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (preset === 'week') start.setDate(start.getDate() - 6);
   else start.setDate(1);
@@ -310,7 +316,7 @@ export function parseProductStatsView(raw: Record<string, string>): ProductStats
     gender: STATS_GENDERS.includes(genderRaw as StatsGender) ? genderRaw : undefined,
     withStock: asOptionalBool(raw['withStock']),
     maxNetUnits: asOptionalString(raw['maxNetUnits'])
-      ? asNumber(raw['maxNetUnits'], DORMANT_MAX_NET_UNITS)
+      ? asNumber(raw['maxNetUnits'], STALLED_MAX_NET_UNITS)
       : undefined,
     maxWeeksOfCover: asOptionalString(raw['maxWeeksOfCover'])
       ? asNumber(raw['maxWeeksOfCover'], LOW_COVER_WEEKS)
