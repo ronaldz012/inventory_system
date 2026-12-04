@@ -1,0 +1,286 @@
+<div
+  class="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Período, filtros y orden"
+>
+  <div class="absolute inset-0 bg-overlay" (click)="close()"></div>
+
+  <div
+    class="relative z-10 w-full sm:max-w-md bg-bg-surface rounded-t-2xl sm:rounded-2xl shadow-lg flex flex-col max-h-[90dvh]"
+  >
+    <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-border">
+      <div class="flex items-center gap-2">
+        <span class="material-icons text-accent-ui text-[20px]">tune</span>
+        <span class="text-sm font-semibold text-text-main">Filtros y orden</span>
+      </div>
+      <button
+        type="button"
+        (click)="close()"
+        class="btn-icon hover:bg-bg-muted"
+        aria-label="Cerrar"
+      >
+        <span class="material-icons text-[18px]">close</span>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-5">
+      <!-- Vista: presets en horizontal; "Personalizado" es el estado libre -->
+      <section class="flex flex-col gap-2">
+        <p class="table-header">Vista</p>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            (click)="setView('dead')"
+            [attr.aria-pressed]="view() === 'dead'"
+            title="Preset: 60 días, solo con stock y sin ventas netas. Se puede ajustar."
+            class="flex flex-col gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors"
+            [class]="
+              view() === 'dead'
+                ? 'border-accent-ui bg-accent-ui/10'
+                : 'border-border hover:bg-bg-muted'
+            "
+          >
+            <span class="text-xs font-semibold text-text-main">
+              Sin ventas
+              @if (dormantCount() !== null) {
+                <span class="text-text-muted font-normal">· {{ dormantCount() }}</span>
+              }
+            </span>
+            <span class="text-[10px] leading-tight text-text-muted"> Con stock y 0 netas </span>
+          </button>
+
+          <button
+            type="button"
+            (click)="setView('lowCover')"
+            [attr.aria-pressed]="view() === 'lowCover'"
+            title="Preset: variantes que venden y cubren ≤ N semanas en el período actual."
+            class="flex flex-col gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors"
+            [class]="
+              view() === 'lowCover'
+                ? 'border-accent-ui bg-accent-ui/10'
+                : 'border-border hover:bg-bg-muted'
+            "
+          >
+            <span class="text-xs font-semibold text-text-main">
+              Por acabarse
+              @if (lowCoverCount() !== null) {
+                <span class="text-text-muted font-normal">· {{ lowCoverCount() }}</span>
+              }
+            </span>
+            <span class="text-[10px] leading-tight text-text-muted">
+              Cobertura ≤ {{ draft().maxWeeksOfCover ?? lowCoverWeeks }} sem
+            </span>
+          </button>
+
+          <button
+            type="button"
+            (click)="setView('custom')"
+            [attr.aria-pressed]="view() === 'custom'"
+            title="Sin preset de stock: los filtros quedan a medida."
+            class="flex flex-col gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors"
+            [class]="
+              view() === 'custom'
+                ? 'border-accent-ui bg-accent-ui/10'
+                : 'border-border hover:bg-bg-muted'
+            "
+          >
+            <span class="text-xs font-semibold text-text-main">Personalizado</span>
+            <span class="text-[10px] leading-tight text-text-muted">Ajustes propios</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Período -->
+      <section class="flex flex-col gap-2">
+        <label class="flex flex-col gap-1">
+          <span class="table-header">Período</span>
+          <select
+            (change)="onPeriodChange($event)"
+            class="px-3 py-2 text-sm bg-bg-muted border border-border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+          >
+            @for (opt of periodOptions; track opt.value) {
+              <option [value]="opt.value" [selected]="periodValue() === opt.value">
+                {{ opt.label }}
+              </option>
+            }
+            <option value="custom" [selected]="periodValue() === 'custom'">Personalizado</option>
+          </select>
+        </label>
+
+        @if (periodValue() === 'custom') {
+          <div class="grid grid-cols-2 gap-2">
+            <input
+              type="date"
+              [max]="maxDay"
+              [value]="draftRange().from"
+              (change)="onFromChange($event)"
+              aria-label="Desde"
+              class="px-3 py-2 text-sm bg-bg-muted border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+              [class.border-feedback-error-text]="invalidRange()"
+              [class.border-border]="!invalidRange()"
+            />
+            <input
+              type="date"
+              [max]="maxDay"
+              [value]="draftRange().to"
+              (change)="onToChange($event)"
+              aria-label="Hasta"
+              class="px-3 py-2 text-sm bg-bg-muted border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+              [class.border-feedback-error-text]="invalidRange()"
+              [class.border-border]="!invalidRange()"
+            />
+          </div>
+          @if (invalidRange()) {
+            <p class="text-xs font-medium text-feedback-error-text">
+              La fecha inicial no puede ser posterior a la final.
+            </p>
+          }
+        }
+      </section>
+
+      <!-- Filtros de stock: los presets son solo combinaciones de estos -->
+      <section class="flex flex-col gap-2">
+        <p class="table-header">Filtros de stock</p>
+
+        <label class="flex items-center gap-2 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            [checked]="draft().withStock === true"
+            (change)="toggleWithStock($event)"
+            class="w-4 h-4 rounded border-border text-accent-ui focus:ring-accent-ui/20"
+          />
+          <span class="text-sm text-text-main">Solo con stock</span>
+        </label>
+
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center gap-2">
+            <input
+              id="stats-net-units"
+              type="checkbox"
+              [checked]="draft().maxNetUnits != null"
+              (change)="toggleMaxNetUnits($event)"
+              class="w-4 h-4 rounded border-border text-accent-ui focus:ring-accent-ui/20"
+            />
+            <label for="stats-net-units" class="text-sm text-text-main cursor-pointer select-none">
+              Unidades netas ≤
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="9999"
+              step="1"
+              [value]="draft().maxNetUnits ?? dormantMaxNetUnits"
+              [disabled]="draft().maxNetUnits == null"
+              (change)="onMaxNetUnitsChange($event)"
+              aria-label="Máximo de unidades netas vendidas en el período"
+              class="w-20 px-2 py-1 text-sm text-center font-mono bg-bg-muted border border-border rounded-lg text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors disabled:opacity-40"
+            />
+          </div>
+          <span class="text-xs text-text-muted pl-6">
+            Con stock · 0 = sin ventas netas (incluye devoluciones)
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input
+            id="stats-cover"
+            type="checkbox"
+            [checked]="draft().maxWeeksOfCover != null"
+            (change)="toggleMaxCover($event)"
+            class="w-4 h-4 rounded border-border text-accent-ui focus:ring-accent-ui/20"
+          />
+          <label for="stats-cover" class="text-sm text-text-main cursor-pointer select-none">
+            Cobertura ≤
+          </label>
+          <input
+            type="number"
+            min="1"
+            max="52"
+            step="1"
+            [value]="draft().maxWeeksOfCover ?? lowCoverWeeks"
+            [disabled]="draft().maxWeeksOfCover == null"
+            (change)="onCoverWeeksChange($event)"
+            aria-label="Semanas máximas de cobertura"
+            class="w-16 px-2 py-1 text-sm text-center font-mono bg-bg-muted border border-border rounded-lg text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors disabled:opacity-40"
+          />
+          <span class="text-sm text-text-main">semanas</span>
+        </div>
+      </section>
+
+      <!-- Catálogo -->
+      <section class="grid grid-cols-2 gap-2">
+        <label class="flex flex-col gap-1 min-w-0">
+          <span class="table-header">Categoría</span>
+          <select
+            (change)="onCategoryChange($event)"
+            class="px-3 py-2 text-sm bg-bg-muted border border-border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+          >
+            <option value="" [selected]="draft().categoryId === undefined">Todas</option>
+            @for (c of categories(); track c.id) {
+              <option [value]="c.id" [selected]="draft().categoryId === c.id">
+                {{ c.name }}
+              </option>
+            }
+          </select>
+        </label>
+
+        <label class="flex flex-col gap-1 min-w-0">
+          <span class="table-header">Género</span>
+          <select
+            (change)="onGenderChange($event)"
+            class="px-3 py-2 text-sm bg-bg-muted border border-border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+          >
+            <option value="" [selected]="draft().gender === undefined">Todos</option>
+            @for (g of genderOptions; track g.value) {
+              <option [value]="g.value" [selected]="draft().gender === g.value">
+                {{ g.label }}
+              </option>
+            }
+          </select>
+        </label>
+      </section>
+
+      <!-- Orden: la tabla no tiene cabeceras clickeables -->
+      <section class="flex flex-col gap-1">
+        <span class="table-header">Orden</span>
+        <div class="flex items-center gap-2">
+          <select
+            (change)="onSortChange($event)"
+            class="flex-1 px-3 py-2 text-sm bg-bg-muted border border-border rounded-xl text-text-main focus:outline-none focus:ring-2 focus:ring-ring-focus-ring transition-colors"
+          >
+            @for (opt of sortOptions(); track opt.value) {
+              <option [value]="opt.value" [selected]="sortValue() === opt.value">
+                {{ opt.label }}
+              </option>
+            }
+          </select>
+          <button
+            type="button"
+            (click)="toggleSortDirection()"
+            class="btn btn-secondary btn-sm shrink-0"
+            [attr.aria-label]="draft().sortDescending ? 'Orden descendente' : 'Orden ascendente'"
+            [title]="draft().sortDescending ? 'Descendente' : 'Ascendente'"
+          >
+            <span class="material-icons text-base">{{
+              draft().sortDescending ? 'arrow_downward' : 'arrow_upward'
+            }}</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div class="flex items-center justify-between gap-2 px-4 py-3 border-t border-border">
+      <button
+        type="button"
+        (click)="clear()"
+        [disabled]="!canClear()"
+        class="text-sm font-bold text-accent-ui transition-colors duration-150 hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed"
+      >
+        Limpiar todo
+      </button>
+      <button type="button" (click)="apply()" class="btn btn-primary btn-sm">Listo</button>
+    </div>
+  </div>
+</div>

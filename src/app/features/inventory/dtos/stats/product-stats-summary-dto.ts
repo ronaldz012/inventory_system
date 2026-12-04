@@ -1,6 +1,6 @@
 /**
  * `GET /api/Product/stats/summary` — KPIs y breakdowns sobre todo el conjunto
- * filtrado (no paginado). Contrato congelado (ver doc de Product Stats v1).
+ * filtrado (no paginado).
  *
  * Campos de plata: llegan `null` cuando el actor no tiene el permiso
  * (`stockAtCost`/`nominalMarginPct` → `products.cost`;
@@ -11,12 +11,15 @@
 export interface ProductStatsCapabilities {
   canSeeCost: boolean;
   canSeeRevenue: boolean;
+  /** Umbral de `coverStatus = Crit` (default 3). */
+  coverCritWeeks: number;
+  /** Umbral de `coverStatus = Warn` y objetivo de reposición (default 8). */
+  coverOkWeeks: number;
 }
 
 export interface ProductStatsTotals {
   branchesInScope: number;
   variantsInScope: number;
-  deadVariants: number;
   unitsSold: number;
   stockUnits: number;
   sellThroughPct: number;
@@ -44,6 +47,7 @@ export interface ProductStatsSummaryDto {
   capabilities: ProductStatsCapabilities;
   byCategory: ProductStatsBreakdownEntry[];
   byBrand: ProductStatsBreakdownEntry[];
+  /** Ordenado por `SortOrder` de la talla. */
   bySize: ProductStatsBreakdownEntry[];
   /** Una entrada por sucursal del scope (con ceros si no movió nada). */
   byBranch: ProductStatsBreakdownEntry[];

@@ -53,8 +53,8 @@ export class ProductStatsService {
 
   /**
    * Filtros comunes a ambos endpoints. `dateTo` exclusivo (medianoche del día
-   * siguiente); `includeInactive` solo se manda cuando es `false` (default
-   * del backend: `true`).
+   * siguiente); `includeInactive` solo se manda cuando es `true` (default del
+   * backend: solo activos).
    */
   private buildParams(f: ProductStatsFilters): HttpParams {
     let params = new HttpParams()
@@ -62,14 +62,12 @@ export class ProductStatsService {
       .set('dateTo', endOfLocalDayExclusiveIso(f.to));
     if (f.search) params = params.set('search', f.search);
     if (f.categoryId) params = params.set('categoryId', f.categoryId);
-    if (f.brandId) params = params.set('brandId', f.brandId);
     if (f.gender) params = params.set('gender', f.gender);
-    if (f.withStock !== undefined) params = params.set('withStock', String(f.withStock));
-    if (f.slowMoverDays !== undefined)
-      params = params.set('slowMoverDays', String(f.slowMoverDays));
+    if (f.withStock) params = params.set('withStock', 'true');
+    if (f.maxNetUnits !== undefined) params = params.set('maxNetUnits', String(f.maxNetUnits));
     if (f.maxWeeksOfCover !== undefined)
       params = params.set('maxWeeksOfCover', String(f.maxWeeksOfCover));
-    if (f.includeInactive === false) params = params.set('includeInactive', 'false');
+    if (f.includeInactive) params = params.set('includeInactive', 'true');
     return params;
   }
 }
