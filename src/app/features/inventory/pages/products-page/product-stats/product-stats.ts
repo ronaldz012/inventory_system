@@ -2,7 +2,6 @@ import {
   Component,
   computed,
   effect,
-  HostListener,
   inject,
   OnDestroy,
   OnInit,
@@ -17,57 +16,57 @@ import { Paginator } from '@shared/components/app-paginator/app-paginator';
 import { readQuery, writeQuery } from '@shared/utils/list-query';
 import { BranchContextService } from '@core/services/branch-context-service';
 import { Branch } from '@features/auth/models/session-state';
+import {
+  isBarcodeApiAvailable,
+  QrScannerModal,
+} from '@features/sales/components/qr-scanner-modal/qr-scanner-modal';
 import { CategoryService } from '../../../services/category-service';
 import { ProductStatsService } from '../../../services/product-stats-service';
 import { PagedResult } from '../../../dtos/paged-result';
 import {
-  dayKey,
-  defaultProductStatsFilters,
+  daysAgoRange,
+  defaultStatsState,
+  DORMANT_DAYS,
+  DORMANT_MAX_NET_UNITS,
+  isStatsDefault,
+  LOW_COVER_WEEKS,
+  matchPeriod,
   parseProductStatsView,
   ProductStatsFilters,
   ProductStatsViewState,
   sameStatsBase,
   sameStatsTable,
   serializeProductStatsView,
-  STATS_GENDERS,
-  STATS_GENDER_LABELS,
-  StatsGender,
+  STATS_PERIOD_LABELS,
+  STATS_SORT_LABELS,
+  STATS_VIEW_LABELS,
   StatsSortBy,
-  todayKey,
+  viewOf,
 } from '../../../dtos/stats/product-stats-query-dto';
 import { ProductStatsSummaryDto } from '../../../dtos/stats/product-stats-summary-dto';
 import { ProductStatsVariantRow } from '../../../dtos/stats/product-stats-variant-dto';
+import ProductStatsPanel from './product-stats-panel/product-stats-panel';
 
-/** Receta "dormidos": con stock y sin venta en N días (contrato: 60). */
-const SLOW_MOVER_DAYS = 60;
-/** Receta "por acabarse": cobertura menor a N semanas (contrato: 4). */
-const LOW_COVER_WEEKS = 4;
 const SEARCH_DEBOUNCE_MS = 350;
-
-type PeriodPreset = 'today' | 'week' | 'month30' | 'month';
-type PeriodValue = PeriodPreset | 'custom';
-type TableMode = 'default' | 'dormidos' | 'porAcabarse';
+/** Umbrales de fallback hasta que llega `capabilities` del server. */
+const COVER_CRIT_FALLBACK = 3;
+const COVER_OK_FALLBACK = 8;
 
 /**
- * Estadísticas de Productos v1 (`/inventory/products/stats`) — UNA pantalla,
- * sin tabs (ver contrato v1 final, §"UI sugerida").
+ * Estadísticas de Productos (`/inventory/products/stats`) — UNA pantalla.
  *
- * Franjas de arriba a abajo:
- * 1. Controles: período + sucursal + Filtros ⚙ — y el dinero global
- *    (vendido + margen) inline a la derecha.
- * 2. Recetas en una línea de chips (dormidos / por acabarse): ícono + count
- *    (+ plata dormida) + "ver" → pre-filtran la tabla de abajo.
- * 3. Tabla: el cuerpo. Columnas según el contexto (receta activa), nunca las
- *    15 juntas.
- * 4. Surtido: colapsado abajo, curva de tallas de una categoría + mix.
+ * El PERÍODO es la única ventana de ventas (master). Las vistas (sin ventas /
+ * por acabarse) son presets de UI que combinan período, filtros y orden; el
+ * backend no conoce "recetas", solo filtros genéricos. La vista se DERIVA del
+ * estado (`viewOf`) y el panel es un borrador (`app-product-stats-panel`).
  *
- * Llamadas: header y cada receta son `summary` con distinto filtro (en
- * paralelo); la tabla es `variants`. Cambios de página/orden → solo
- * `variants`; fechas/sucursal/búsqueda/catálogo → header + recetas + tabla.
+ * La toolbar tiene buscador, alcance de sucursales (aplica al instante) y el
+ * botón del panel. El semáforo y la reposición vienen del backend
+ * (`coverStatus`, `suggestedRestockUnits`).
  */
 @Component({
   selector: 'app-product-stats',
-  imports: [MoneyPipe, SkeletonList, Paginator],
+  imports: [MoneyPipe, SkeletonList, Paginator, QrScannerModal, ProductStatsPanel],
   templateUrl: './product-stats.html',
 })
 export default class ProductStats implements OnInit, OnDestroy {
@@ -77,21 +76,14 @@ export default class ProductStats implements OnInit, OnDestroy {
   private readonly branchContext = inject(BranchContextService);
   readonly categoryService = inject(CategoryService);
 
-  readonly genderOptions: readonly { value: StatsGender; label: string }[] = STATS_GENDERS.map(
-    (g) => ({ value: g, label: STATS_GENDER_LABELS[g] }),
-  );
-  readonly maxDay = todayKey();
-
   // ── Datos ───────────────────────────────────────────────────────────────
 
-  /** Summary sin receta: dinero del header y capabilities. */
+  /** Summary de la vista base: dinero del header, capabilities y totales. */
   header = signal<ProductStatsSummaryDto | null>(null);
-  /** Receta "dormidos": deadVariants + stockAtCost (plata dormida). */
-  dormidos = signal<ProductStatsSummaryDto | null>(null);
-  /** Receta "por acabarse": variantsInScope con la receta aplicada. */
-  porAcabarse = signal<ProductStatsSummaryDto | null>(null);
-  /** Surtido: summary de UNA categoría (curva de tallas). */
-  surtido = signal<ProductStatsSummaryDto | null>(null);
+  /** Conteo del preset "sin ventas" (con su propia ventana de 60 días). */
+  dormantSummary = signal<ProductStatsSummaryDto | null>(null);
+  /** Conteo del preset "por acabarse" (con el período actual). */
+  lowCoverSummary = signal<ProductStatsSummaryDto | null>(null);
 
   error = signal<string | null>(null);
 
@@ -99,18 +91,10 @@ export default class ProductStats implements OnInit, OnDestroy {
   rowsLoading = signal(true);
   rowsError = signal<string | null>(null);
 
-  surtidoOpen = signal(false);
-  surtidoCategoryId = signal<GUID | undefined>(undefined);
-  surtidoLoading = signal(false);
-  surtidoError = signal<string | null>(null);
-
-  filtersOpen = signal(false);
+  panelOpen = signal(false);
   searchValue = signal('');
-
-  /** Borrador del rango custom: solo se commitea cuando el rango es válido. */
-  private readonly dateDraft = signal<{ from: string; to: string } | null>(null);
-  /** "Personalizado" elegido en el select de período (muestra las fechas). */
-  private readonly customMode = signal(false);
+  /** `BarcodeDetector` solo existe en algunos navegadores (mismo gate que ventas). */
+  scannerAvailable = signal(false);
 
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private lastLoaded: ProductStatsViewState | null = null;
@@ -164,64 +148,72 @@ export default class ProductStats implements OnInit, OnDestroy {
   readonly capabilities = computed(() => this.header()?.capabilities ?? null);
   readonly canSeeCost = computed(() => this.capabilities()?.canSeeCost ?? false);
   readonly canSeeRevenue = computed(() => this.capabilities()?.canSeeRevenue ?? false);
-
-  // ── Período ─────────────────────────────────────────────────────────────
-
-  readonly draftRange = computed(
-    () => this.dateDraft() ?? { from: this.state().from, to: this.state().to },
+  readonly coverCritWeeks = computed(
+    () => this.capabilities()?.coverCritWeeks ?? COVER_CRIT_FALLBACK,
   );
-  readonly invalidRange = computed(() => this.draftRange().from > this.draftRange().to);
+  readonly coverOkWeeks = computed(() => this.capabilities()?.coverOkWeeks ?? COVER_OK_FALLBACK);
 
-  readonly periodValue = computed<PeriodValue>(() => {
-    if (this.customMode()) return 'custom';
+  // ── Vista (derivada) + filtros activos ──────────────────────────────────
+
+  readonly view = computed(() => viewOf(this.state()));
+  readonly periodValue = computed(() => matchPeriod(this.state()));
+
+  readonly dormantCount = computed(() => this.dormantSummary()?.totals.variantsInScope ?? null);
+  readonly lowCoverCount = computed(() => this.lowCoverSummary()?.totals.variantsInScope ?? null);
+
+  /** Filtros de catálogo/búsqueda activos (para el punto del botón). */
+  readonly hasActiveFilters = computed(() => {
     const s = this.state();
-    for (const preset of ['today', 'week', 'month30', 'month'] as const) {
-      const r = this.presetRange(preset);
-      if (s.from === r.from && s.to === r.to) return preset;
+    return !!(s.search || s.categoryId || s.gender);
+  });
+
+  /** ¿Hay algo fuera de fábrica? (para mostrar "Limpiar"). */
+  readonly hasAnyNonDefault = computed(() => !isStatsDefault(this.state()));
+
+  /** Resumen del botón del panel: vista · período · orden. */
+  readonly toolbarSummary = computed(() => {
+    const s = this.state();
+    const period = this.periodValue();
+    const periodLabel =
+      period === 'custom' ? `${shortDay(s.from)} – ${shortDay(s.to)}` : STATS_PERIOD_LABELS[period];
+    const sort = `${STATS_SORT_LABELS[s.sortBy]} ${s.sortDescending ? '↓' : '↑'}`;
+    const view = this.view();
+    const viewLabel = view === 'default' ? '' : `${STATS_VIEW_LABELS[view]} · `;
+    return `${viewLabel}${periodLabel} · ${sort}`;
+  });
+
+  /** Opciones de orden visibles según permisos (sin plata no se ofrece). */
+  readonly sortOptions = computed<{ value: StatsSortBy; label: string }[]>(() => {
+    const options: { value: StatsSortBy; label: string }[] = [
+      { value: 'Units', label: STATS_SORT_LABELS.Units },
+      { value: 'WeeksOfCover', label: STATS_SORT_LABELS.WeeksOfCover },
+      { value: 'DaysSinceLastSale', label: STATS_SORT_LABELS.DaysSinceLastSale },
+      { value: 'SellThrough', label: STATS_SORT_LABELS.SellThrough },
+      { value: 'Stock', label: STATS_SORT_LABELS.Stock },
+    ];
+    if (this.canSeeRevenue()) options.push({ value: 'Revenue', label: STATS_SORT_LABELS.Revenue });
+    if (this.canSeeCost()) {
+      options.push({ value: 'StockValue', label: STATS_SORT_LABELS.StockValue });
+      options.push({ value: 'Margin', label: STATS_SORT_LABELS.Margin });
     }
-    return 'custom';
+    options.push({ value: 'ProductName', label: STATS_SORT_LABELS.ProductName });
+    options.push({ value: 'Sku', label: STATS_SORT_LABELS.Sku });
+    return options;
   });
 
-  readonly catalogFilterCount = computed(() => {
-    const s = this.state();
-    return (s.categoryId ? 1 : 0) + (s.brandId ? 1 : 0) + (s.gender ? 1 : 0);
-  });
-
-  // ── Recetas ─────────────────────────────────────────────────────────────
-
-  readonly tableMode = computed<TableMode>(() => {
-    const s = this.state();
-    if (s.slowMoverDays != null) return 'dormidos';
-    if (s.maxWeeksOfCover != null) return 'porAcabarse';
-    return 'default';
-  });
-
-  readonly dormidosActive = computed(() => this.state().slowMoverDays != null);
-  readonly porAcabarseActive = computed(() => this.state().maxWeeksOfCover != null);
-
-  readonly dormidosCount = computed(() => this.dormidos()?.totals.deadVariants ?? null);
-  readonly dormidosCost = computed(() => this.dormidos()?.totals.stockAtCost ?? null);
-  readonly porAcabarseCount = computed(() => this.porAcabarse()?.totals.variantsInScope ?? null);
-
-  // ── Surtido (colapsado abajo) ───────────────────────────────────────────
-
-  readonly sizeCurve = computed(() => this.surtido()?.bySize ?? []);
-  readonly mixCategories = computed(() => this.header()?.byCategory ?? []);
-  readonly mixBrands = computed(() => this.header()?.byBrand ?? []);
-
-  /** Grilla de la tabla según el contexto: nunca las 15 columnas juntas. */
+  /** Grilla de la tabla según la vista: columnas contextuales, nunca todas. */
   readonly gridCols = computed(() => {
-    const mode = this.tableMode();
+    const view = this.view();
     const cost = this.canSeeCost();
-    if (mode === 'dormidos') {
-      const cols = ['9rem', 'minmax(12rem,2fr)', '4rem', '6.5rem'];
+    if (view === 'dead') {
+      const cols = ['6.5rem', 'minmax(13rem,2fr)', '4rem', '4rem', '6.5rem'];
       if (cost) cols.push('6.5rem');
       return cols.join(' ');
     }
-    if (mode === 'porAcabarse') {
-      return ['9rem', 'minmax(12rem,2fr)', '5.5rem', '5.5rem', '4rem'].join(' ');
+    if (view === 'lowCover') {
+      return ['6.5rem', 'minmax(13rem,2fr)', '5.5rem', '6.5rem', '4rem', '5.5rem'].join(' ');
     }
-    const cols = ['9rem', 'minmax(12rem,2fr)', '5rem', '4rem', '5.5rem', '6.5rem'];
+    const cols = ['6.5rem', 'minmax(13rem,2fr)', '5rem', '4rem', '5.5rem', '6.5rem', '5rem'];
     if (cost) cols.push('6.5rem');
     return cols.join(' ');
   });
@@ -230,18 +222,17 @@ export default class ProductStats implements OnInit, OnDestroy {
     effect(() => {
       const state = this.state();
       untracked(() => {
-        // La URL manda: si cambió por fuera (atrás/adelante), se descarta el borrador.
-        this.dateDraft.set(null);
+        // La URL manda: si cambió por fuera (atrás/adelante), el buscador se sincroniza.
         this.searchValue.set(state.search ?? '');
         const prev = this.lastLoaded;
         this.lastLoaded = state;
 
-        // Fechas/sucursal/búsqueda/catálogo → header + recetas + tabla.
+        // Período/sucursal/búsqueda/catálogo → header + conteos + tabla.
         if (!prev || !sameStatsBase(prev, state)) {
           this.loadAll(state);
           return;
         }
-        // Página/orden/receta → solo la tabla.
+        // Vista/orden/página → solo la tabla.
         if (!sameStatsTable(prev, state)) {
           this.loadTable(state);
         }
@@ -253,19 +244,15 @@ export default class ProductStats implements OnInit, OnDestroy {
     this.normalizeUrl();
     // Opciones del select de categoría (mismo servicio que la barra de productos).
     this.categoryService.load();
+    void this.detectScanner();
+  }
+
+  private async detectScanner(): Promise<void> {
+    this.scannerAvailable.set(await isBarcodeApiAvailable());
   }
 
   ngOnDestroy(): void {
     if (this.searchTimer) clearTimeout(this.searchTimer);
-  }
-
-  /** Click fuera del popover de filtros lo cierra. */
-  @HostListener('document:click', ['$event.target'])
-  onDocumentClick(target: EventTarget | null): void {
-    if (!(target instanceof HTMLElement)) return;
-    if (!target.closest('[data-stats-filters]')) {
-      this.filtersOpen.set(false);
-    }
   }
 
   private normalizeUrl(): void {
@@ -280,7 +267,7 @@ export default class ProductStats implements OnInit, OnDestroy {
 
   // ── Carga ────────────────────────────────────────────────────────────────
 
-  /** Filtros BASE (sin overrides de receta) — header y chips. */
+  /** Filtros BASE (sin la vista activa) — header y conteos. */
   private baseFilters(): ProductStatsFilters {
     const s = this.state();
     return {
@@ -288,7 +275,6 @@ export default class ProductStats implements OnInit, OnDestroy {
       to: s.to,
       search: s.search,
       categoryId: s.categoryId,
-      brandId: s.brandId,
       gender: s.gender,
       includeInactive: s.includeInactive,
     };
@@ -297,11 +283,8 @@ export default class ProductStats implements OnInit, OnDestroy {
   private loadAll(state: ProductStatsViewState): void {
     const base = this.baseFilters();
     this.loadHeader(base);
-    this.loadRecipes(base);
+    this.loadCounts(base);
     this.loadTable(state);
-    if (this.surtidoOpen() && this.surtidoCategoryId()) {
-      this.loadSurtido(base);
-    }
   }
 
   private loadHeader(base: ProductStatsFilters): void {
@@ -314,21 +297,28 @@ export default class ProductStats implements OnInit, OnDestroy {
     });
   }
 
-  /** Chips: cada receta es un summary con SU filtro (independiente del activo). */
-  private loadRecipes(base: ProductStatsFilters): void {
+  /** Conteos de los presets (cada uno con SU combinación, en paralelo). */
+  private loadCounts(base: ProductStatsFilters): void {
     const ids = this.branchIds();
     this.statsService
-      .summary({ ...base, withStock: true, slowMoverDays: SLOW_MOVER_DAYS }, ids)
+      .summary(
+        {
+          ...base,
+          ...daysAgoRange(DORMANT_DAYS),
+          withStock: true,
+          maxNetUnits: DORMANT_MAX_NET_UNITS,
+        },
+        ids,
+      )
       .subscribe({
-        next: (s) => this.dormidos.set(s),
-        error: () => this.dormidos.set(null),
+        next: (s) => this.dormantSummary.set(s),
+        error: () => this.dormantSummary.set(null),
       });
-    this.statsService
-      .summary({ ...base, withStock: true, maxWeeksOfCover: LOW_COVER_WEEKS }, ids)
-      .subscribe({
-        next: (s) => this.porAcabarse.set(s),
-        error: () => this.porAcabarse.set(null),
-      });
+    // Sin `withStock`: stock 0 es lo más urgente de la lista de reposición.
+    this.statsService.summary({ ...base, maxWeeksOfCover: LOW_COVER_WEEKS }, ids).subscribe({
+      next: (s) => this.lowCoverSummary.set(s),
+      error: () => this.lowCoverSummary.set(null),
+    });
   }
 
   private loadTable(state: ProductStatsViewState): void {
@@ -347,34 +337,12 @@ export default class ProductStats implements OnInit, OnDestroy {
     });
   }
 
-  private loadSurtido(base: ProductStatsFilters): void {
-    const categoryId = this.surtidoCategoryId();
-    if (!categoryId) return;
-    this.surtidoLoading.set(true);
-    this.surtidoError.set(null);
-    this.statsService.summary({ ...base, categoryId }, this.branchIds()).subscribe({
-      next: (s) => {
-        this.surtido.set(s);
-        this.surtidoLoading.set(false);
-      },
-      error: (err: unknown) => {
-        this.surtido.set(null);
-        this.surtidoLoading.set(false);
-        this.surtidoError.set(this.errText(err, 'No se pudo cargar el surtido.'));
-      },
-    });
-  }
-
-  retryAll(): void {
+  retry(): void {
     this.loadAll(this.state());
   }
 
   retryRows(): void {
     this.loadTable(this.state());
-  }
-
-  retrySurtido(): void {
-    this.loadSurtido(this.baseFilters());
   }
 
   private errText(err: unknown, fallback: string): string {
@@ -388,78 +356,32 @@ export default class ProductStats implements OnInit, OnDestroy {
     writeQuery(this.router, this.route, serializeProductStatsView({ ...this.state(), ...patch }));
   }
 
-  clearFilters(): void {
-    this.customMode.set(false);
-    this.dateDraft.set(null);
-    this.commit({ ...defaultProductStatsFilters(), page: 1 });
+  /** Vuelve a fábrica (30 días, sin filtros) sin tocar el alcance de sucursales. */
+  clearAll(): void {
+    this.commit({ ...defaultStatsState(), branch: this.state().branch });
   }
 
-  clearCatalogFilters(): void {
-    this.commit({ categoryId: undefined, brandId: undefined, gender: undefined, page: 1 });
+  // ── Panel (borrador) ─────────────────────────────────────────────────────
+
+  openPanel(): void {
+    this.panelOpen.set(true);
   }
 
-  // ── Período ─────────────────────────────────────────────────────────────
-
-  private presetRange(preset: PeriodPreset): { from: string; to: string } {
-    const now = new Date();
-    const to = todayKey(now);
-    if (preset === 'today') return { from: to, to };
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    if (preset === 'week') start.setDate(start.getDate() - 6);
-    else if (preset === 'month30') start.setDate(start.getDate() - 29);
-    else start.setDate(1);
-    return { from: dayKey(start), to };
+  /** "Listo" del panel: aplica el borrador en una sola navegación. */
+  applyPanel(next: ProductStatsViewState): void {
+    this.panelOpen.set(false);
+    if (sameStatsTable(this.state(), next)) return;
+    this.commit(next);
   }
 
-  onPeriodChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value as PeriodValue;
-    if (value === 'custom') {
-      this.customMode.set(true);
-      return;
-    }
-    this.customMode.set(false);
-    this.dateDraft.set(null);
-    this.commit({ ...this.presetRange(value), page: 1 });
-  }
-
-  onFromChange(event: Event): void {
-    const day = (event.target as HTMLInputElement).value;
-    if (!day) return;
-    this.dateDraft.set({ ...this.draftRange(), from: day });
-    this.commitDatesIfValid();
-  }
-
-  onToChange(event: Event): void {
-    const day = (event.target as HTMLInputElement).value;
-    if (!day) return;
-    this.dateDraft.set({ ...this.draftRange(), to: day });
-    this.commitDatesIfValid();
-  }
-
-  /** Rango custom: commitea solo cuando es válido (nunca manda 400 al server). */
-  private commitDatesIfValid(): void {
-    const range = this.draftRange();
-    if (range.from > range.to) return;
-    this.dateDraft.set(null);
-    this.commit({ from: range.from, to: range.to, page: 1 });
-  }
-
-  // ── Sucursal / filtros de catálogo / búsqueda ───────────────────────────
+  // ── Sucursal (alcance, no filtro: aplica al instante) ────────────────────
 
   onBranchChange(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
-    this.commit({ branch: value === 'all' ? undefined : value, page: 1 });
+    this.commit({ branch: value || undefined, page: 1 });
   }
 
-  onCategoryChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.commit({ categoryId: value || undefined, page: 1 });
-  }
-
-  onGenderChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value as StatsGender | '';
-    this.commit({ gender: value || undefined, page: 1 });
-  }
+  // ── Búsqueda ─────────────────────────────────────────────────────────────
 
   onSearchInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
@@ -481,64 +403,23 @@ export default class ProductStats implements OnInit, OnDestroy {
     input.blur();
   }
 
-  // ── Recetas ─────────────────────────────────────────────────────────────
-
-  /** "Dormidos" → la tabla pre-filtrada; click de nuevo la quita. */
-  showDormidos(): void {
-    this.commit(
-      this.dormidosActive()
-        ? { slowMoverDays: undefined, withStock: undefined, page: 1 }
-        : {
-            slowMoverDays: SLOW_MOVER_DAYS,
-            withStock: true,
-            maxWeeksOfCover: undefined,
-            page: 1,
-          },
-    );
+  openScanner(scanner: QrScannerModal): void {
+    scanner.open();
   }
 
-  /** "Por acabarse" → la tabla pre-filtrada; click de nuevo la quita. */
-  showPorAcabarse(): void {
-    this.commit(
-      this.porAcabarseActive()
-        ? { maxWeeksOfCover: undefined, withStock: undefined, page: 1 }
-        : {
-            maxWeeksOfCover: LOW_COVER_WEEKS,
-            withStock: true,
-            slowMoverDays: undefined,
-            page: 1,
-          },
-    );
-  }
-
-  // ── Surtido ─────────────────────────────────────────────────────────────
-
-  toggleSurtido(): void {
-    const open = !this.surtidoOpen();
-    this.surtidoOpen.set(open);
-    if (open && this.surtidoCategoryId() && !this.surtido()) {
-      this.loadSurtido(this.baseFilters());
+  /** QR: reemplaza lo tipeado y busca el código al instante (como ventas). */
+  onScanned(code: string): void {
+    const value = code.trim();
+    if (!value) return;
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = null;
     }
+    this.searchValue.set(value);
+    this.commit({ search: value, page: 1 });
   }
 
-  onSurtidoCategoryChange(event: Event): void {
-    const id = (event.target as HTMLSelectElement).value || undefined;
-    this.surtidoCategoryId.set(id);
-    this.surtido.set(null);
-    this.surtidoError.set(null);
-    if (id) this.loadSurtido(this.baseFilters());
-  }
-
-  // ── Tabla ───────────────────────────────────────────────────────────────
-
-  toggleSort(sortBy: StatsSortBy): void {
-    const cur = this.state();
-    this.commit(
-      cur.sortBy === sortBy
-        ? { sortDescending: !cur.sortDescending, page: 1 }
-        : { sortBy, sortDescending: true, page: 1 },
-    );
-  }
+  // ── Paginación ───────────────────────────────────────────────────────────
 
   onPageChange(page: number): void {
     this.commit({ page });
@@ -550,24 +431,81 @@ export default class ProductStats implements OnInit, OnDestroy {
 
   // ── Formateos de celda ───────────────────────────────────────────────────
 
-  sortIcon(sortBy: StatsSortBy): string {
-    const s = this.state();
-    if (s.sortBy !== sortBy) return '';
-    return s.sortDescending ? 'arrow_drop_down' : 'arrow_drop_up';
-  }
-
   coverLabel(row: ProductStatsVariantRow): string {
     return row.weeksOfCover == null ? '—' : `${row.weeksOfCover.toFixed(1)} sem`;
+  }
+
+  coverStatusLabel(row: ProductStatsVariantRow): string {
+    switch (row.coverStatus) {
+      case 0:
+        return 'Crítico';
+      case 1:
+        return 'Ajustado';
+      case 2:
+        return 'Suficiente';
+      case 3:
+        return 'Sin venta';
+      default:
+        return '';
+    }
+  }
+
+  coverClass(row: ProductStatsVariantRow): string {
+    switch (row.coverStatus) {
+      case 0:
+        return 'text-feedback-error-text font-semibold';
+      case 1:
+        return 'text-feedback-warning-text font-semibold';
+      case 2:
+        return 'text-text-main';
+      case 3:
+        return 'text-text-soft';
+      default:
+        return 'text-text-muted';
+    }
+  }
+
+  coverChipClass(row: ProductStatsVariantRow): string {
+    switch (row.coverStatus) {
+      case 0:
+        return 'bg-feedback-error/15 text-feedback-error-text';
+      case 1:
+        return 'bg-feedback-warning/15 text-feedback-warning-text';
+      case 2:
+        return 'bg-feedback-success/15 text-feedback-success-text';
+      default:
+        return 'bg-bg-muted text-text-muted';
+    }
+  }
+
+  coverTitle(row: ProductStatsVariantRow): string {
+    switch (row.coverStatus) {
+      case 0:
+        return `Crítico: el stock cubre ${this.coverCritWeeks()} semanas o menos.`;
+      case 1:
+        return `Ajustado: el stock cubre ${this.coverOkWeeks()} semanas o menos.`;
+      case 2:
+        return `Suficiente: más de ${this.coverOkWeeks()} semanas de stock.`;
+      case 3:
+        return 'Sin ventas netas en el período.';
+      default:
+        return 'Sin stock y sin ventas netas en el período.';
+    }
+  }
+
+  /** Unidades sugeridas para reponer (viene calculado por el backend). */
+  restockLabel(row: ProductStatsVariantRow): string {
+    return row.suggestedRestockUnits == null ? '—' : `+${row.suggestedRestockUnits}`;
+  }
+
+  /** "40 vendidas · 2 devueltas · 38 netas" — desglose del número mostrado. */
+  soldTitle(row: ProductStatsVariantRow): string {
+    return `${row.unitsSold} vendidas · ${row.unitsReturned} devueltas · ${row.netUnits} netas`;
   }
 
   /** Días sin venta en llano: "Nunca" o "90 d". */
   daysLabel(row: ProductStatsVariantRow): string {
     return row.daysSinceLastSale == null ? 'Nunca' : `${row.daysSinceLastSale} d`;
-  }
-
-  /** Unidades por semana (la métrica accionable de "por acabarse"). */
-  perWeek(row: ProductStatsVariantRow): string {
-    return (row.avgDailyUnits * 7).toFixed(2);
   }
 
   /** "02/09/26 · 90d" — fecha real de la última venta + hace cuánto. */
@@ -581,7 +519,22 @@ export default class ProductStats implements OnInit, OnDestroy {
     return row.daysSinceLastSale == null ? date : `${date} · ${row.daysSinceLastSale}d`;
   }
 
+  /** Unidades por semana (derivado de avgDailyUnits, solo display). */
+  perWeek(row: ProductStatsVariantRow): string {
+    return (row.avgDailyUnits * 7).toFixed(2);
+  }
+
+  perWeekLabel(row: ProductStatsVariantRow): string {
+    return `≈ ${(row.avgDailyUnits * 7).toFixed(1)} u/sem`;
+  }
+
   goBack(): void {
     void this.router.navigate(['/inventory/products']);
   }
+}
+
+/** `YYYY-MM-DD` → `dd/MM` para el resumen del panel. */
+function shortDay(day: string): string {
+  const [, month, date] = day.split('-');
+  return `${date}/${month}`;
 }

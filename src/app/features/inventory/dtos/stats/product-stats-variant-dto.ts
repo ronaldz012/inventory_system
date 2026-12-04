@@ -1,12 +1,19 @@
 /**
  * `GET /api/Product/stats/variants` — tabla paginada a nivel variante (SKU).
- * Contrato congelado (ver doc de Product Stats v1).
  *
  * Costos/márgenes (`averageCost`, `unitMargin`, `unitMarginPct`,
  * `stockValueAtCost`) → `null` sin `products.cost`.
  * `netRevenue` → `null` sin `sales.readAll`.
- * Se muestran como `—` u ocultando la columna según `capabilities`.
+ *
+ * `coverStatus` y `suggestedRestockUnits` vienen calculados por el backend:
+ * el frontend solo traduce el enum y formatea. Nunca se inventan umbrales.
  */
+
+/**
+ * `coverStatus` serializado como número:
+ * 0 = Crit, 1 = Warn, 2 = Ok, 3 = Dead, `null` = sin stock y sin ventas.
+ */
+export type StatsCoverStatus = 0 | 1 | 2 | 3;
 
 export interface ProductStatsVariantRow {
   variantId: GUID;
@@ -40,10 +47,15 @@ export interface ProductStatsVariantRow {
   avgDailyUnits: number;
   /** `null` si no vendió nada en la ventana. */
   weeksOfCover: number | null;
+  /** Semáforo calculado por el backend (ver `StatsCoverStatus`). */
+  coverStatus: StatsCoverStatus | null;
+  /** Hoy + cobertura, en UTC. `null` si no vende. */
+  estimatedRunOutDate: string | null;
+  /** Unidades sugeridas para llegar a `coverOkWeeks`. Solo Crit/Warn. */
+  suggestedRestockUnits: number | null;
   sellThroughPct: number;
   /** `null` = nunca vendida. */
   lastSoldAt: string | null;
   /** `null` = nunca vendida. */
   daysSinceLastSale: number | null;
-  isSlowMover: boolean;
 }

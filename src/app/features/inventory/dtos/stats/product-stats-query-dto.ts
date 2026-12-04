@@ -1,14 +1,15 @@
 import { asNumber, asOptionalBool, asOptionalString } from '@shared/utils/list-query';
 
 /**
- * Query de Product Stats — estado completo de la vista en la URL
- * (mismo patrón que `sales-stats-query-dto`).
+ * Query de Product Stats — estado completo de la vista en la URL.
  *
- * Las fechas van en la URL como días locales `YYYY-MM-DD` (legibles y sin
- * matemática de TZ al prefiliar los inputs); la conversión a instantes ISO
- * (medianoche local → UTC-4 = `04:00Z`) ocurre recién al armar el request.
- * `dateTo` es EXCLUSIVO en el backend: se manda la medianoche del día
- * siguiente al último día incluido (ver contrato Product Stats v1).
+ * · El PERÍODO es la única ventana de ventas: aplica a totals, vistas y tabla.
+ * · Las vistas (sin ventas / por acabarse) son presets de UI que combinan
+ *   período, filtros y orden; no son conceptos nuevos del backend. La vista
+ *   se DERIVA del estado (`viewOf`), nunca se guarda.
+ * · Las fechas viven en la URL como días locales `YYYY-MM-DD` (legibles y sin
+ *   matemática de TZ al prefiliar los inputs); la conversión a ISO ocurre al
+ *   armar el request. `dateTo` es exclusivo (medianoche del día siguiente).
  */
 
 /** Género tal cual lo espera el backend (param de filtro). */
@@ -48,6 +49,36 @@ export const STATS_SORT_VALUES: readonly StatsSortBy[] = [
   'ProductName',
 ];
 
+/** Etiquetas de UI para el menú de orden (el backend recibe el enum). */
+export const STATS_SORT_LABELS: Record<StatsSortBy, string> = {
+  Revenue: 'Ingresos',
+  Units: 'Más vendidos',
+  Margin: 'Margen',
+  Stock: 'Stock',
+  StockValue: 'Valor a costo',
+  DaysSinceLastSale: 'Días sin venta',
+  WeeksOfCover: 'Cobertura',
+  SellThrough: 'Rotación',
+  Sku: 'SKU',
+  ProductName: 'Producto',
+};
+
+/** Presets de período del select. */
+export type StatsPeriodPreset = 'today' | 'week' | 'month30' | 'days60' | 'month';
+
+export const STATS_PERIOD_PRESETS = ['today', 'week', 'month30', 'days60', 'month'] as const;
+
+export const STATS_PERIOD_LABELS: Record<StatsPeriodPreset, string> = {
+  today: 'Hoy',
+  week: 'Últimos 7 días',
+  month30: 'Últimos 30 días',
+  days60: 'Últimos 60 días',
+  month: 'Este mes',
+};
+
+/** Valor del select de período: un preset o el rango a medida. */
+export type PeriodValue = StatsPeriodPreset | 'custom';
+
 /** Filtros de datos: un cambio re-llama summary(s) + variants. */
 export interface ProductStatsFilters {
   /** Primer día incluido, `YYYY-MM-DD` local. */
@@ -56,18 +87,22 @@ export interface ProductStatsFilters {
   to: string;
   search?: string;
   categoryId?: GUID;
-  brandId?: GUID;
   gender?: StatsGender;
-  /** Receta "dormidos": solo variantes con stock. */
+  /** Solo variantes con stock. */
   withStock?: boolean;
-  /** Receta "dormidos": variantes con stock y sin venta en N días. */
-  slowMoverDays?: number;
+  /**
+   * Receta "dormidos": solo variantes con stock y `netUnits <= N` en el
+   * período (`0` = sin ventas netas, incluye neto negativo). `2` = poco
+   * movimiento. Mismo reloj que toda la pantalla.
+   */
+  maxNetUnits?: number;
   /**
    * Receta "por acabarse": solo variantes que VENDEN y cuyo stock cubre
-   * menos de N semanas (lista de reposición). Las que no venden quedan fuera.
+   * ≤ N semanas (lista de reposición). Las que no venden quedan fuera.
+   * No se combina con `withStock`: stock 0 es lo más urgente.
    */
   maxWeeksOfCover?: number;
-  /** Backend default `true` — solo se envía cuando es `false`. */
+  /** Backend default `false` (solo activos) — se envía cuando es `true`. */
   includeInactive?: boolean;
 }
 
@@ -88,6 +123,102 @@ export const STATS_DEFAULTS = {
   pageSize: 25,
 };
 
+/** Ventana de la vista "sin ventas" (60 días). El default de la pantalla es 30. */
+export const DORMANT_DAYS = 60;
+
+/** Receta "por acabarse": cobertura ≤ N semanas (urgente, no el target del server). */
+export const LOW_COVER_WEEKS = 2;
+
+/** Receta "sin ventas": `maxNetUnits` del preset (0 = sin ventas netas). */
+export const DORMANT_MAX_NET_UNITS = 0;
+
+/** Vista de la pantalla: estado de fábrica, preset o combinación a medida. */
+export type StatsView = 'default' | 'dead' | 'lowCover' | 'custom';
+
+export const STATS_VIEW_LABELS: Record<StatsView, string> = {
+  default: 'Estándar',
+  dead: 'Sin ventas',
+  lowCover: 'Por acabarse',
+  custom: 'Personalizado',
+};
+
+/**
+ * Vista DERIVADA del estado (nunca se guarda): el preset es solo una
+ * combinación de filtros, período y orden; si se toca, cae en "Personalizado".
+ */
+export function viewOf(s: ProductStatsViewState): StatsView {
+  if (s.maxWeeksOfCover != null) return 'lowCover';
+  if (s.maxNetUnits === DORMANT_MAX_NET_UNITS && s.withStock) return 'dead';
+  return isStatsDefault(s) ? 'default' : 'custom';
+}
+
+/** Estado de fábrica: 30 días, sin filtros, orden por ingresos. */
+export function defaultStatsState(now = new Date()): ProductStatsViewState {
+  return {
+    ...defaultProductStatsFilters(now),
+    search: undefined,
+    categoryId: undefined,
+    gender: undefined,
+    withStock: undefined,
+    maxNetUnits: undefined,
+    maxWeeksOfCover: undefined,
+    includeInactive: undefined,
+    ...STATS_DEFAULTS,
+  };
+}
+
+/** ¿Está todo en fábrica? La sucursal no cuenta: es alcance, no filtro. */
+export function isStatsDefault(s: ProductStatsViewState): boolean {
+  const d = defaultStatsState();
+  return (
+    s.from === d.from &&
+    s.to === d.to &&
+    !s.search &&
+    !s.categoryId &&
+    !s.gender &&
+    s.withStock !== true &&
+    s.maxNetUnits == null &&
+    s.maxWeeksOfCover == null &&
+    s.includeInactive !== true &&
+    s.sortBy === d.sortBy &&
+    s.sortDescending === d.sortDescending &&
+    s.page === d.page &&
+    s.pageSize === d.pageSize
+  );
+}
+
+/** Aplica un preset completo (o suelta el de stock en "Personalizado"). */
+export function applyStatsView(s: ProductStatsViewState, view: StatsView): ProductStatsViewState {
+  if (view === 'dead') {
+    return {
+      ...s,
+      ...daysAgoRange(DORMANT_DAYS),
+      withStock: true,
+      maxNetUnits: DORMANT_MAX_NET_UNITS,
+      maxWeeksOfCover: undefined,
+      sortBy: 'DaysSinceLastSale',
+      sortDescending: true,
+      page: 1,
+    };
+  }
+  if (view === 'lowCover') {
+    return {
+      ...s,
+      // Stock 0 es lo más urgente: la receta no filtra por stock.
+      withStock: undefined,
+      maxNetUnits: undefined,
+      maxWeeksOfCover: LOW_COVER_WEEKS,
+      sortBy: 'WeeksOfCover',
+      sortDescending: false,
+      page: 1,
+    };
+  }
+  if (view === 'custom') {
+    return { ...s, maxNetUnits: undefined, maxWeeksOfCover: undefined, page: 1 };
+  }
+  return { ...defaultStatsState(), branch: s.branch };
+}
+
 /** `YYYY-MM-DD` en hora local (no usar toISOString: en UTC-4 cambia de día de noche). */
 export function dayKey(date: Date): string {
   const year = date.getFullYear();
@@ -100,6 +231,39 @@ export function todayKey(now = new Date()): string {
   return dayKey(now);
 }
 
+/** Últimos `days` días, hoy incluido (`days: 30` → hoy-29..hoy). */
+export function daysAgoRange(days: number, now = new Date()): { from: string; to: string } {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  start.setDate(start.getDate() - (days - 1));
+  return { from: dayKey(start), to: todayKey(now) };
+}
+
+/** Rango de un preset de período (misma función para el select y el parse). */
+export function statsPeriodRange(
+  preset: StatsPeriodPreset,
+  now = new Date(),
+): { from: string; to: string } {
+  if (preset === 'today') {
+    const to = todayKey(now);
+    return { from: to, to };
+  }
+  if (preset === 'month30') return daysAgoRange(30, now);
+  if (preset === 'days60') return daysAgoRange(DORMANT_DAYS, now);
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (preset === 'week') start.setDate(start.getDate() - 6);
+  else start.setDate(1);
+  return { from: dayKey(start), to: todayKey(now) };
+}
+
+/** Rango ↔ preset: el que no matchea ninguno es "Personalizado". */
+export function matchPeriod(s: { from: string; to: string }, now = new Date()): PeriodValue {
+  for (const preset of STATS_PERIOD_PRESETS) {
+    const r = statsPeriodRange(preset, now);
+    if (s.from === r.from && s.to === r.to) return preset;
+  }
+  return 'custom';
+}
+
 function isDay(value: string | undefined): value is string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   return !Number.isNaN(new Date(`${value}T12:00:00`).getTime());
@@ -107,9 +271,7 @@ function isDay(value: string | undefined): value is string {
 
 /** Al entrar sin parámetros: últimos 30 días (hoy incluido). */
 export function defaultProductStatsFilters(now = new Date()): ProductStatsFilters {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  start.setDate(start.getDate() - 29);
-  return { from: dayKey(start), to: todayKey(now) };
+  return daysAgoRange(30, now);
 }
 
 /** Día local `YYYY-MM-DD` → medianoche local como instante ISO (UTC-4 → `04:00Z`). */
@@ -145,14 +307,13 @@ export function parseProductStatsView(raw: Record<string, string>): ProductStats
     to: isDay(raw['to']) ? raw['to'] : fallback.to,
     search: asOptionalString(raw['search']),
     categoryId: asOptionalString(raw['categoryId']),
-    brandId: asOptionalString(raw['brandId']),
     gender: STATS_GENDERS.includes(genderRaw as StatsGender) ? genderRaw : undefined,
     withStock: asOptionalBool(raw['withStock']),
-    slowMoverDays: asOptionalString(raw['slowMoverDays'])
-      ? asNumber(raw['slowMoverDays'], 60)
+    maxNetUnits: asOptionalString(raw['maxNetUnits'])
+      ? asNumber(raw['maxNetUnits'], DORMANT_MAX_NET_UNITS)
       : undefined,
     maxWeeksOfCover: asOptionalString(raw['maxWeeksOfCover'])
-      ? asNumber(raw['maxWeeksOfCover'], 4)
+      ? asNumber(raw['maxWeeksOfCover'], LOW_COVER_WEEKS)
       : undefined,
     includeInactive: asOptionalBool(raw['includeInactive']),
     sortBy: parseSortBy(raw['sortBy']),
@@ -175,12 +336,11 @@ export function serializeProductStatsView(
     to: s.to,
     search: s.search || undefined,
     categoryId: s.categoryId,
-    brandId: s.brandId,
     gender: s.gender,
     withStock: s.withStock ? true : undefined,
-    slowMoverDays: s.slowMoverDays,
+    maxNetUnits: s.maxNetUnits,
     maxWeeksOfCover: s.maxWeeksOfCover,
-    includeInactive: s.includeInactive === false ? false : undefined,
+    includeInactive: s.includeInactive ? true : undefined,
     sortBy: s.sortBy === STATS_DEFAULTS.sortBy ? undefined : s.sortBy,
     sortDescending: s.sortDescending ? undefined : false,
     page: s.page > 1 ? s.page : undefined,
@@ -190,8 +350,8 @@ export function serializeProductStatsView(
 }
 
 /**
- * ¿Cambió la BASE? (fechas, sucursal, búsqueda, filtros de catálogo) — afecta
- * al header, a las recetas y a la tabla.
+ * ¿Cambió la BASE? (período, sucursal, búsqueda, filtros de catálogo) — afecta
+ * al header, a los conteos de las vistas y a la tabla.
  */
 export function sameStatsBase(a: ProductStatsViewState, b: ProductStatsViewState): boolean {
   return (
@@ -199,7 +359,6 @@ export function sameStatsBase(a: ProductStatsViewState, b: ProductStatsViewState
     a.to === b.to &&
     a.search === b.search &&
     a.categoryId === b.categoryId &&
-    a.brandId === b.brandId &&
     a.gender === b.gender &&
     a.includeInactive === b.includeInactive &&
     a.branch === b.branch
@@ -207,14 +366,14 @@ export function sameStatsBase(a: ProductStatsViewState, b: ProductStatsViewState
 }
 
 /**
- * ¿Cambió lo que ve la TABLA? (base + receta activa + orden + página) —
+ * ¿Cambió lo que ve la TABLA? (base + vista activa + orden + página) —
  * re-llama solo `variants`.
  */
 export function sameStatsTable(a: ProductStatsViewState, b: ProductStatsViewState): boolean {
   return (
     sameStatsBase(a, b) &&
     a.withStock === b.withStock &&
-    a.slowMoverDays === b.slowMoverDays &&
+    a.maxNetUnits === b.maxNetUnits &&
     a.maxWeeksOfCover === b.maxWeeksOfCover &&
     a.sortBy === b.sortBy &&
     a.sortDescending === b.sortDescending &&
