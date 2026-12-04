@@ -158,9 +158,12 @@
             <span>SKU</span>
             <span>Producto</span>
 
-            @if (view() === 'dead') {
+            @if (view() === 'stalled') {
               <span class="text-right">Netas</span>
               <span class="text-right">Stock</span>
+              <span class="text-right" title="% del stock disponible que se vendió en el período"
+                >Rotación</span
+              >
               <span class="text-right">Días sin venta</span>
               @if (canSeeCost()) {
                 <span class="text-right">Valor a costo</span>
@@ -210,11 +213,14 @@
                   </span>
                 </div>
 
-                @if (view() === 'dead') {
+                @if (view() === 'stalled') {
                   <span class="text-right font-mono" [title]="soldTitle(row)">{{
                     row.netUnits
                   }}</span>
                   <span class="text-right font-mono">{{ row.stock }}</span>
+                  <span class="text-right font-mono text-text-muted" [title]="rotationTitle(row)">{{
+                    rotationLabel(row)
+                  }}</span>
                   <span
                     class="text-right text-xs text-text-soft"
                     [title]="'Última venta: ' + lastSaleLabel(row)"
@@ -307,7 +313,7 @@
             </div>
 
             <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
-              @if (view() === 'dead') {
+              @if (view() === 'stalled') {
                 <span [title]="soldTitle(row)">
                   <span class="text-text-soft">Netas</span>
                   <span class="ml-1 font-mono font-semibold text-text-main">{{
@@ -317,6 +323,10 @@
                 <span>
                   <span class="text-text-soft">Stock</span>
                   <span class="ml-1 font-mono font-semibold text-text-main">{{ row.stock }}</span>
+                </span>
+                <span [title]="rotationTitle(row)">
+                  <span class="text-text-soft">Rotación</span>
+                  <span class="ml-1 font-mono text-text-main">{{ rotationLabel(row) }}</span>
                 </span>
                 <span [title]="'Última venta: ' + lastSaleLabel(row)">
                   <span class="text-text-soft">Sin venta</span>
@@ -409,7 +419,7 @@
     [state]="state()"
     [categories]="categoryService.categories()"
     [sortOptions]="sortOptions()"
-    [dormantCount]="dormantCount()"
+    [stalledCount]="stalledCount()"
     [lowCoverCount]="lowCoverCount()"
     (closed)="panelOpen.set(false)"
     (applied)="applyPanel($event)"

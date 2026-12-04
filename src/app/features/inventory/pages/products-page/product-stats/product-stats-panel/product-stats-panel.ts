@@ -3,12 +3,13 @@ import { Category } from '../../../../dtos/categories/category-dto';
 import {
   applyStatsView,
   defaultStatsState,
-  DORMANT_MAX_NET_UNITS,
   isStatsDefault,
   LOW_COVER_WEEKS,
   matchPeriod,
   PeriodValue,
   ProductStatsViewState,
+  STALLED_DAYS,
+  STALLED_MAX_NET_UNITS,
   STATS_GENDERS,
   STATS_GENDER_LABELS,
   STATS_PERIOD_LABELS,
@@ -49,7 +50,7 @@ export default class ProductStatsPanel {
   readonly categories = input<readonly Category[]>([]);
   readonly sortOptions = input.required<readonly { value: StatsSortBy; label: string }[]>();
   /** Conteos de referencia de cada preset (cada uno con SU combinación). */
-  readonly dormantCount = input<number | null>(null);
+  readonly stalledCount = input<number | null>(null);
   readonly lowCoverCount = input<number | null>(null);
 
   readonly closed = output<void>();
@@ -64,7 +65,8 @@ export default class ProductStatsPanel {
   }));
   readonly maxDay = todayKey();
   readonly lowCoverWeeks = LOW_COVER_WEEKS;
-  readonly dormantMaxNetUnits = DORMANT_MAX_NET_UNITS;
+  readonly stalledMaxNetUnits = STALLED_MAX_NET_UNITS;
+  readonly stalledDays = STALLED_DAYS;
 
   /** Borrador: única fuente de los controles hasta "Listo". */
   readonly draft = linkedSignal<ProductStatsViewState>(() => this.state());
@@ -158,7 +160,7 @@ export default class ProductStatsPanel {
   toggleMaxNetUnits(event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     this.update({
-      maxNetUnits: checked ? (this.draft().maxNetUnits ?? DORMANT_MAX_NET_UNITS) : undefined,
+      maxNetUnits: checked ? (this.draft().maxNetUnits ?? STALLED_MAX_NET_UNITS) : undefined,
       // "Con stock" es parte de la receta; y cobertura baja es lo contrario.
       withStock: checked ? true : this.draft().withStock,
       maxWeeksOfCover: checked ? undefined : this.draft().maxWeeksOfCover,
