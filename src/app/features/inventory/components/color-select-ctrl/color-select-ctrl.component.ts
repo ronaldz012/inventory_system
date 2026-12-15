@@ -143,6 +143,7 @@ export class ColorSelectCtrl implements OnDestroy {
   activeIndex = signal(0);
 
   constructor() {
+    this.service.load();
     effect(() => {
       const val = this.fieldState().value();
       const opts = this.availableColorOptions();

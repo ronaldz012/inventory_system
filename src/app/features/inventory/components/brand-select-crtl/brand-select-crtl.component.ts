@@ -134,6 +134,7 @@ export class BrandSelectCtrl implements OnDestroy {
   activeIndex = signal(0);
 
   constructor() {
+    this.service.load();
     effect(() => {
       const val = this.fieldId().value();
       const opts = this.brandOptions();

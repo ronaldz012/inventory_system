@@ -133,6 +133,10 @@ export default class ProviderSelectCtrl implements OnDestroy {
   isOpen = signal(false);
   activeIndex = signal(0);
 
+  constructor() {
+    this.providerService.load();
+  }
+
   filteredOptions = computed(() => {
     const q = this.query().toLowerCase().trim();
     return this.providerOptions().filter((o) => o.displayName.toLowerCase().includes(q));
