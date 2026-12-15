@@ -169,8 +169,8 @@ export default class ColorList {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
 
-  items = signal<Color[]>([]);
-  loading = signal(false);
+  readonly items = this.service.items;
+  readonly loading = this.service.loading;
 
   query = signal('');
   includeInactive = signal(false);
@@ -181,8 +181,8 @@ export default class ColorList {
   saving = signal(false);
 
   filtered = computed(() => {
+    const all = this.includeInactive() ? this.items() : this.items().filter((c) => c.isActive);
     const q = this.query().trim().toLowerCase();
-    const all = this.items();
     if (!q) return all;
     return all.filter((c) => c.name.toLowerCase().includes(q));
   });
@@ -192,7 +192,7 @@ export default class ColorList {
   );
 
   constructor() {
-    this.load();
+    this.service.load();
     this.route.queryParamMap.subscribe((params) => {
       const tab = params.get('tab');
       const modal = params.get('modal');
@@ -222,24 +222,12 @@ export default class ColorList {
     closeModal(this.router, this.route);
   }
 
-  load(): void {
-    this.loading.set(true);
-    this.service.getAll(this.includeInactive()).subscribe({
-      next: (data) => {
-        this.items.set(data);
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false),
-    });
-  }
-
   onQuery(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
   }
 
   onToggleInactive(event: Event): void {
     this.includeInactive.set((event.target as HTMLInputElement).checked);
-    this.load();
   }
 
   openCreate(): void {
@@ -248,9 +236,9 @@ export default class ColorList {
   }
 
   onCreated(color: Color): void {
+    this.service.add(color);
     this.toastService.success('Color creado');
     this.closeCreate();
-    this.load();
   }
 
   openEdit(color: Color): void {
@@ -263,14 +251,15 @@ export default class ColorList {
   }
 
   onUpdated(dto: UpdateColorDto): void {
-    const id = this.editing()!.id;
+    const current = this.editing();
+    if (!current) return;
     this.saving.set(true);
-    this.service.updateItem(id, dto).subscribe({
+    this.service.updateItem(current.id, dto).subscribe({
       next: () => {
         this.saving.set(false);
+        this.service.update({ ...current, ...dto });
         this.toastService.success('Color actualizado');
         this.closeEdit();
-        this.load();
       },
       error: (err: unknown) => {
         this.saving.set(false);
@@ -286,12 +275,14 @@ export default class ColorList {
   }
 
   onStatusConfirm(): void {
-    const id = this.statusConfirm()!.id;
+    const current = this.statusConfirm();
+    if (!current) return;
+    const id = current.id;
     this.saving.set(true);
     this.service.updateStatus(id).subscribe({
       next: (isActive) => {
         this.saving.set(false);
-        this.items.update((list) => list.map((c) => (c.id === id ? { ...c, isActive } : c)));
+        this.service.setStatus(id, isActive);
         this.toastService.success(isActive ? 'Color activado' : 'Color desactivado');
         this.closeModal();
       },

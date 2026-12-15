@@ -139,3 +139,4 @@ import { x } from '@layout/...';     // src/app/layout/
 
 - **`.agents/skills/angular-forms/`** — Signal Forms API (`@angular/forms/signals`) with `form()`, `applyEach()`, `min()`, `validate()`.
 - **`.agents/rules/template-style-coding.md`** — Full Tailwind token reference and class ordering guide.
+- **`.agents/rules/catalog-store.md`** — Catálogos: el service es la única fuente; `items` (todos) vs plural (activos); mutaciones sin re-fetch.

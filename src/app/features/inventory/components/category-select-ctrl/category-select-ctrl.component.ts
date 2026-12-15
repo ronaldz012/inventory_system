@@ -144,6 +144,7 @@ export class CategorySelectCtrl implements OnDestroy {
   activeIndex = signal(0);
 
   constructor() {
+    this.categoryService.load();
     effect(() => {
       const val = this.fieldId().value();
       const opts = this.categoryOptions();

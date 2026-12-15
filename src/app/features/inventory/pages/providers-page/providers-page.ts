@@ -210,8 +210,8 @@ export default class ProvidersPage {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
 
-  items = signal<Provider[]>([]);
-  loading = signal(false);
+  readonly items = this.providerService.items;
+  readonly loading = this.providerService.loading;
 
   query = signal('');
   includeInactive = signal(false);
@@ -222,9 +222,10 @@ export default class ProvidersPage {
   saving = signal(false);
 
   filteredProviders = computed(() => {
+    const all = this.includeInactive() ? this.items() : this.items().filter((p) => p.isActive);
     const q = this.query().trim().toLowerCase();
-    if (!q) return this.items();
-    return this.items().filter(
+    if (!q) return all;
+    return all.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         (p.contactName ?? '').toLowerCase().includes(q) ||
@@ -233,7 +234,7 @@ export default class ProvidersPage {
   });
 
   constructor() {
-    this.load();
+    this.providerService.load();
     this.route.queryParamMap.subscribe((params) => {
       const modal = params.get('modal');
       this.showCreate.set(modal === 'create');
@@ -256,24 +257,12 @@ export default class ProvidersPage {
     closeModal(this.router, this.route);
   }
 
-  load(): void {
-    this.loading.set(true);
-    this.providerService.getAll(this.includeInactive()).subscribe({
-      next: (data) => {
-        this.items.set(data);
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false),
-    });
-  }
-
   onQuery(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
   }
 
   onToggleInactive(event: Event): void {
     this.includeInactive.set((event.target as HTMLInputElement).checked);
-    this.load();
   }
 
   openCreate(): void {
@@ -281,9 +270,9 @@ export default class ProvidersPage {
   }
 
   onCreated(provider: Provider): void {
+    this.providerService.add(provider);
     this.toastService.success('Proveedor creado');
     this.closeCreate();
-    this.load();
   }
 
   openEdit(provider: Provider): void {
@@ -295,14 +284,15 @@ export default class ProvidersPage {
   }
 
   onUpdated(dto: UpdateProviderDto): void {
-    const id = this.editing()!.id;
+    const current = this.editing();
+    if (!current) return;
     this.saving.set(true);
-    this.providerService.updateItem(id, dto).subscribe({
+    this.providerService.updateItem(current.id, dto).subscribe({
       next: () => {
         this.saving.set(false);
+        this.providerService.update({ ...current, ...dto });
         this.toastService.success('Proveedor actualizado');
         this.closeEdit();
-        this.load();
       },
       error: (err: unknown) => {
         this.saving.set(false);
@@ -317,12 +307,14 @@ export default class ProvidersPage {
   }
 
   onStatusConfirm(): void {
-    const id = this.statusConfirm()!.id;
+    const current = this.statusConfirm();
+    if (!current) return;
+    const id = current.id;
     this.saving.set(true);
     this.providerService.updateStatus(id).subscribe({
       next: (isActive) => {
         this.saving.set(false);
-        this.items.update((list) => list.map((p) => (p.id === id ? { ...p, isActive } : p)));
+        this.providerService.setStatus(id, isActive);
         this.toastService.success(isActive ? 'Proveedor activado' : 'Proveedor desactivado');
         this.closeModal();
       },

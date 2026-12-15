@@ -179,8 +179,8 @@ export default class BrandList {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
 
-  items = signal<Brand[]>([]);
-  loading = signal(false);
+  readonly items = this.service.items;
+  readonly loading = this.service.loading;
 
   query = signal('');
   includeInactive = signal(false);
@@ -191,8 +191,8 @@ export default class BrandList {
   saving = signal(false);
 
   filtered = computed(() => {
+    const all = this.includeInactive() ? this.items() : this.items().filter((b) => b.isActive);
     const q = this.query().trim().toLowerCase();
-    const all = this.items();
     if (!q) return all;
     return all.filter(
       (b) => b.name.toLowerCase().includes(q) || b.prefix.toLowerCase().includes(q),
@@ -204,7 +204,7 @@ export default class BrandList {
   );
 
   constructor() {
-    this.load();
+    this.service.load();
     this.route.queryParamMap.subscribe((params) => {
       const tab = params.get('tab');
       const modal = params.get('modal');
@@ -234,24 +234,12 @@ export default class BrandList {
     closeModal(this.router, this.route);
   }
 
-  load(): void {
-    this.loading.set(true);
-    this.service.getAll(this.includeInactive()).subscribe({
-      next: (data) => {
-        this.items.set(data);
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false),
-    });
-  }
-
   onQuery(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
   }
 
   onToggleInactive(event: Event): void {
     this.includeInactive.set((event.target as HTMLInputElement).checked);
-    this.load();
   }
 
   openCreate(): void {
@@ -260,9 +248,9 @@ export default class BrandList {
   }
 
   onCreated(brand: Brand): void {
+    this.service.add(brand);
     this.toastService.success('Marca creada');
     this.closeCreate();
-    this.load();
   }
 
   openEdit(brand: Brand): void {
@@ -275,14 +263,15 @@ export default class BrandList {
   }
 
   onUpdated(dto: UpdateBrandDto): void {
-    const id = this.editing()!.id;
+    const current = this.editing();
+    if (!current) return;
     this.saving.set(true);
-    this.service.updateItem(id, dto).subscribe({
+    this.service.updateItem(current.id, dto).subscribe({
       next: () => {
         this.saving.set(false);
+        this.service.update({ ...current, ...dto });
         this.toastService.success('Marca actualizada');
         this.closeEdit();
-        this.load();
       },
       error: (err: unknown) => {
         this.saving.set(false);
@@ -298,12 +287,14 @@ export default class BrandList {
   }
 
   onStatusConfirm(): void {
-    const id = this.statusConfirm()!.id;
+    const current = this.statusConfirm();
+    if (!current) return;
+    const id = current.id;
     this.saving.set(true);
     this.service.updateStatus(id).subscribe({
       next: (isActive) => {
         this.saving.set(false);
-        this.items.update((list) => list.map((b) => (b.id === id ? { ...b, isActive } : b)));
+        this.service.setStatus(id, isActive);
         this.toastService.success(isActive ? 'Marca activada' : 'Marca desactivada');
         this.closeModal();
       },

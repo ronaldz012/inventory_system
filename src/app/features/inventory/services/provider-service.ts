@@ -1,4 +1,4 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from 'environments/environment';
 import { Observable } from 'rxjs';
@@ -11,34 +11,51 @@ export class ProviderService {
   private http = inject(HttpClient);
   private url = environment.BACKEND_URL + '/api/Provider';
 
-  // ── Estado ────────────────────────────────────────────────────────────
-  private _providers = signal<Provider[]>([]);
-  private _loading = signal(false);
-  private _loaded = signal(false);
+  // ── Estado: única fuente de verdad del catálogo ───────────────────────
+  private readonly _items = signal<Provider[]>([]);
+  private readonly _loading = signal(false);
+  private readonly _loaded = signal(false);
 
-  providers = this._providers.asReadonly();
-  loading = this._loading.asReadonly();
+  /** Todos, incluidos los inactivos (listados). */
+  readonly items = this._items.asReadonly();
+  /** Solo activos: lo que ofrecen los selects. */
+  readonly providers = computed(() => this._items().filter((p) => p.isActive));
+  readonly loading = this._loading.asReadonly();
 
-  // ── Carga lazy ────────────────────────────────────────────────────────
+  // ── Carga lazy (una sola vez; `reload()` fuerza) ──────────────────────
   load(): void {
-    if (this._loaded()) return;
-    this._loaded.set(true);
+    if (this._loaded() || this._loading()) return;
+    this.reload();
+  }
+
+  reload(): void {
     this._loading.set(true);
-    this.getAll().subscribe({
+    this.getAll(true).subscribe({
       next: (data) => {
-        this._providers.set(data);
+        this._items.set(data);
+        this._loaded.set(true);
         this._loading.set(false);
       },
-      error: () => {
-        this._loading.set(false);
-        this._loaded.set(false);
-      },
+      error: () => this._loading.set(false),
     });
   }
 
-  // ── Mutaciones locales ────────────────────────────────────────────────
+  // ── Mutaciones locales (sincronizan todas las pantallas) ──────────────
+  /** El `POST` de creación no garantiza `isActive`: lo creado nace activo. */
   add(provider: Provider): void {
-    this._providers.update((list) => [...list, provider]);
+    this._items.update((list) => [...list, { ...provider, isActive: provider.isActive ?? true }]);
+  }
+
+  update(provider: Provider): void {
+    this._items.update((list) => list.map((p) => (p.id === provider.id ? provider : p)));
+  }
+
+  setStatus(id: GUID, isActive: boolean): void {
+    this._items.update((list) => list.map((p) => (p.id === id ? { ...p, isActive } : p)));
+  }
+
+  remove(id: GUID): void {
+    this._items.update((list) => list.filter((p) => p.id !== id));
   }
 
   // ── API ───────────────────────────────────────────────────────────────
